@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101a20">
+  <title>Forgotten Island — A Psychological Mystery Adventure</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="game">
+    <canvas id="world" aria-label="Forgotten Island 3D game world"></canvas>
+
+    <div id="vignette"></div>
+    <div id="grain"></div>
+
+    <header id="hud" class="hidden">
+      <div class="brand-mark">
+        <span class="brand-dot"></span>
+        <span>FORGOTTEN ISLAND</span>
+      </div>
+      <div class="hud-right">
+        <div id="chapter-label">CHAPTER I · THE SHORE</div>
+        <button class="icon-button" id="menu-button" aria-label="Open menu">☰</button>
+      </div>
+    </header>
+
+    <section id="intro-screen" class="screen">
+      <div class="intro-content">
+        <p class="eyebrow">A 3D MYSTERY ADVENTURE</p>
+        <h1>Forgotten<br><em>Island</em></h1>
+        <p class="intro-copy">บางความทรงจำอาจไม่ได้หายไป<br>เราแค่เลือกที่จะไม่มองมัน</p>
+        <div class="intro-actions">
+          <button id="new-game" class="primary-button">เริ่มการเดินทาง <span>→</span></button>
+          <button id="continue-game" class="secondary-button hidden">เล่นต่อจากเดิม</button>
+        </div>
+        <p class="small-note">A quiet island. A journey inward.</p>
+      </div>
+      <div class="intro-bottom">USE WASD TO MOVE · MOUSE TO LOOK · E TO INTERACT</div>
+    </section>
+
+    <section id="loading-screen" class="screen hidden">
+      <div class="loading-mark"></div>
+      <p>THE ISLAND IS REMEMBERING...</p>
+    </section>
+
+    <div id="game-ui" class="hidden">
+      <div id="objective">
+        <span class="objective-kicker">YOUR JOURNEY</span>
+        <span id="objective-text">สำรวจชายหาด</span>
+      </div>
+      <div id="interact-hint" class="hidden"><kbd>E</kbd><span id="interact-label">สำรวจ</span></div>
+      <div id="toast" class="hidden"></div>
+      <div id="chapter-flash" class="hidden"><span>CHAPTER I</span><strong>THE SHORE</strong></div>
+    </div>
+
+    <section id="dialogue-panel" class="panel hidden">
+      <div class="panel-topline"><span id="dialogue-tag">A MEMORY</span><span id="dialogue-count"></span></div>
+      <h2 id="dialogue-title"></h2>
+      <p id="dialogue-text"></p>
+      <div id="choice-list" class="choice-list"></div>
+      <div id="dialogue-footer">YOUR CHOICE WILL SHAPE WHAT HAPPENS NEXT</div>
+    </section>
+
+    <section id="journal-panel" class="panel side-panel hidden">
+      <button class="close-button" id="journal-close">×</button>
+      <p class="eyebrow">FIELD NOTES</p>
+      <h2>บันทึกการเดินทาง</h2>
+      <div id="journal-list"></div>
+    </section>
+
+    <section id="pause-panel" class="panel modal-panel hidden">
+      <p class="eyebrow">TAKE A BREATH</p>
+      <h2>หยุดพักสักครู่</h2>
+      <p class="muted">ความคืบหน้าของคุณจะถูกบันทึกโดยอัตโนมัติ</p>
+      <button class="primary-button full" id="resume-button">กลับไปสำรวจ</button>
+      <button class="secondary-button full" id="journal-button">เปิดบันทึกการเดินทาง</button>
+      <button class="text-button" id="save-title-button">กลับหน้าหลัก</button>
+    </section>
+
+    <section id="ending-screen" class="screen hidden">
+      <div class="ending-content">
+        <p class="eyebrow">THE ISLAND HAS SEEN YOU</p>
+        <p class="ending-number" id="ending-number">ENDING 01</p>
+        <h1 id="ending-title">The Lighthouse Keeper</h1>
+        <h2 id="ending-subtitle">ผู้เฝ้าประภาคาร</h2>
+        <p id="ending-description" class="ending-description"></p>
+        <div class="result-traits" id="result-traits"></div>
+        <p id="ending-quote" class="ending-quote"></p>
+        <div class="ending-actions">
+          <button id="download-result" class="primary-button">บันทึกผลลัพธ์ <span>↓</span></button>
+          <button id="share-result" class="secondary-button">แชร์ผลลัพธ์</button>
+          <button id="replay-game" class="text-button">เริ่มต้นการเดินทางใหม่</button>
+        </div>
+        <div class="credits">CREATED BY<br><strong>Kittiya Asaisart</strong><span>&</span><strong>Thanathon Prayoonpranich</strong></div>
+      </div>
+    </section>
+
+    <section id="shared-result-screen" class="screen hidden">
+      <div class="shared-card">
+        <p class="eyebrow">A FORGOTTEN ISLAND RESULT</p>
+        <p class="ending-number">A STORY ABOUT YOU</p>
+        <h1 id="shared-title"></h1>
+        <h2 id="shared-subtitle"></h2>
+        <p id="shared-description"></p>
+        <p id="shared-quote" class="ending-quote"></p>
+        <button id="play-shared" class="primary-button">ลองค้นหาผลลัพธ์ของคุณ</button>
+        <p class="credits">Kittiya Asaisart & Thanathon Prayoonpranich</p>
+      </div>
+    </section>
+
+    <div id="mobile-controls" class="hidden">
+      <div id="joystick"><div id="joystick-knob"></div></div>
+      <button id="mobile-interact">E</button>
+    </div>
+  </div>
+  <script type="module" src="./js/game.js"></script>
+</body>
+</html>
