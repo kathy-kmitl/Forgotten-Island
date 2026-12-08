@@ -298,7 +298,14 @@ function init3D(){
   resize();window.addEventListener("resize",resize);
   animate();
 }
-function resize(){if(!renderer)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}
+function resize(){
+  if(!renderer)return;
+  const width=Math.max(1,document.documentElement.clientWidth||window.innerWidth);
+  const height=Math.max(1,window.visualViewport?.height||document.documentElement.clientHeight||window.innerHeight);
+  camera.aspect=width/height;camera.updateProjectionMatrix();renderer.setSize(width,height,false);
+}
+window.addEventListener("orientationchange",()=>{requestAnimationFrame(()=>requestAnimationFrame(resize));});
+window.visualViewport?.addEventListener("resize",resize);
 function animate(){
   requestAnimationFrame(animate);if(!renderer||!scene)return;
   const dt=Math.min(clock.getDelta(),.04);
@@ -317,7 +324,7 @@ function animate(){
 }
 function updatePlayer(dt){
   if(!player)return;
-  const forward=-(keys.KeyW||keys.ArrowUp?1:0)+(keys.KeyS||keys.ArrowDown?1:0)-move.z;
+  const forward=-(keys.KeyW||keys.ArrowUp?1:0)+(keys.KeyS||keys.ArrowDown?1:0)+move.z;
   const strafe=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+move.x;
   const inputLen=Math.hypot(forward,strafe);
   if(inputLen>.08){
@@ -493,10 +500,49 @@ function setupControls(){
     if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code))e.preventDefault();
   });
   window.addEventListener("keyup",e=>keys[e.code]=false);
-  let dragging=false,lastX=0,lastY=0;
-  canvas.addEventListener("pointerdown",e=>{if(gameMode==="playing"){dragging=true;lastX=e.clientX;lastY=e.clientY;canvas.setPointerCapture(e.pointerId);}});
-  canvas.addEventListener("pointermove",e=>{if(!dragging||gameMode!=="playing")return;const dx=e.clientX-lastX,dy=e.clientY-lastY;lastX=e.clientX;lastY=e.clientY;yaw-=dx*.004;pitch=THREE.MathUtils.clamp(pitch-dy*.002,-.1,.65);});
-  canvas.addEventListener("pointerup",()=>dragging=false);canvas.addEventListener("pointercancel",()=>dragging=false);
+  window.addEventListener("blur",()=>{keys={};move={x:0,z:0};});
+
+  // A short tap selects a visible memory; a drag rotates the camera.
+  let dragging=false,lastX=0,lastY=0,startX=0,startY=0,activePointer=null,moved=false;
+  const tapInteract=(clientX,clientY)=>{
+    if(gameMode!=="playing"||!camera||!player)return;
+    const rect=canvas.getBoundingClientRect();
+    const pointer=new THREE.Vector2(((clientX-rect.left)/rect.width)*2-1,-((clientY-rect.top)/rect.height)*2+1);
+    raycaster.setFromCamera(pointer,camera);
+    const hits=raycaster.intersectObjects(interactables.filter(o=>o.visible),true);
+    for(const hit of hits){
+      let target=hit.object;
+      while(target&&!target.userData?.scenarioId)target=target.parent;
+      if(!target||player.position.distanceTo(target.position)>7.5)continue;
+      if(state.discovered.includes(target.userData.id))continue;
+      nearest=target;interact();return;
+    }
+  };
+  canvas.style.touchAction="none";
+  canvas.addEventListener("pointerdown",e=>{
+    if(gameMode!=="playing")return;
+    dragging=true;moved=false;activePointer=e.pointerId;
+    lastX=startX=e.clientX;lastY=startY=e.clientY;
+    try{canvas.setPointerCapture(e.pointerId);}catch(_){ }
+  });
+  canvas.addEventListener("pointermove",e=>{
+    if(!dragging||e.pointerId!==activePointer||gameMode!=="playing")return;
+    const dx=e.clientX-lastX,dy=e.clientY-lastY;
+    if(Math.hypot(e.clientX-startX,e.clientY-startY)>8)moved=true;
+    lastX=e.clientX;lastY=e.clientY;
+    yaw-=dx*.004;
+    // Dragging upward looks upward on both mouse and touch devices.
+    pitch=THREE.MathUtils.clamp(pitch+dy*.002,-.1,.65);
+  });
+  const finishCanvasPointer=e=>{
+    if(e.pointerId!==activePointer)return;
+    if(dragging&&!moved&&e.pointerType!=="mouse")tapInteract(e.clientX,e.clientY);
+    dragging=false;activePointer=null;
+  };
+  canvas.addEventListener("pointerup",finishCanvasPointer);
+  canvas.addEventListener("pointercancel",()=>{dragging=false;activePointer=null;});
+  canvas.addEventListener("lostpointercapture",()=>{dragging=false;activePointer=null;});
+
   $("new-game").addEventListener("click",()=>startGame(false));
   $("continue-game").addEventListener("click",()=>startGame(true));
   $("menu-button").addEventListener("click",pauseGame);
@@ -508,12 +554,30 @@ function setupControls(){
   $("share-result").addEventListener("click",shareResult);
   $("replay-game").addEventListener("click",resetGame);
   $("play-shared").addEventListener("click",resetGame);
-  // Touch joystick
-  const joy=$("joystick"),knob=$("joystick-knob");let joyActive=false,center={x:0,y:0};
-  joy.addEventListener("pointerdown",e=>{joyActive=true;const r=joy.getBoundingClientRect();center={x:r.left+r.width/2,y:r.top+r.height/2};joy.setPointerCapture(e.pointerId);});
-  joy.addEventListener("pointermove",e=>{if(!joyActive)return;let dx=e.clientX-center.x,dy=e.clientY-center.y;const len=Math.hypot(dx,dy),max=35;if(len>max){dx=dx/len*max;dy=dy/len*max;}knob.style.transform=`translate(${dx}px,${dy}px)`;move.x=dx/max;move.z=dy/max;});
-  const release=()=>{joyActive=false;move={x:0,z:0};knob.style.transform="translate(0,0)";};
-  joy.addEventListener("pointerup",release);joy.addEventListener("pointercancel",release);
+
+  // Pointer-captured joystick works with touch, pen and mouse, including when the finger leaves its circle.
+  const joy=$("joystick"),knob=$("joystick-knob");
+  let joyPointer=null,center={x:0,y:0};
+  joy.addEventListener("pointerdown",e=>{
+    if(gameMode!=="playing")return;
+    joyPointer=e.pointerId;
+    const r=joy.getBoundingClientRect();center={x:r.left+r.width/2,y:r.top+r.height/2};
+    try{joy.setPointerCapture(e.pointerId);}catch(_){ }
+    e.preventDefault();
+  });
+  joy.addEventListener("pointermove",e=>{
+    if(e.pointerId!==joyPointer)return;
+    let dx=e.clientX-center.x,dy=e.clientY-center.y;
+    const max=Math.max(24,joy.clientWidth*.34),len=Math.hypot(dx,dy);
+    if(len>max){dx=dx/len*max;dy=dy/len*max;}
+    knob.style.transform=`translate(${dx}px,${dy}px)`;
+    move.x=dx/max;move.z=dy/max;e.preventDefault();
+  });
+  const releaseJoy=e=>{
+    if(e&&e.pointerId!==joyPointer)return;
+    joyPointer=null;move={x:0,z:0};knob.style.transform="translate(0,0)";
+  };
+  joy.addEventListener("pointerup",releaseJoy);joy.addEventListener("pointercancel",releaseJoy);joy.addEventListener("lostpointercapture",releaseJoy);
   $("mobile-interact").addEventListener("click",interact);
   isMobile=("ontouchstart" in window)||navigator.maxTouchPoints>0;
   if(isMobile)$("mobile-controls").classList.remove("hidden");

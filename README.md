@@ -29,10 +29,11 @@ Use the Live Server extension and open `index.html`.
 ## Controls
 - WASD / Arrow keys: move
 - Shift: run
-- Drag mouse: rotate camera
+- Drag mouse / drag on the game view: rotate camera (drag upward to look upward)
 - E: interact
 - Esc: pause
-- Mobile: on-screen joystick and interact button
+- Touch devices: on-screen joystick, tap a visible nearby memory object to interact, or use the on-screen E button
+- The game layout adapts to portrait and landscape screen sizes; device-specific verification should still be performed on the target browsers.
 
 ## Save data
 Progress is saved locally in the browser using localStorage. The same browser and device can resume the game. Clearing browser data or using a different browser/device will not carry the save over. Cloud save is not included in this prototype.
