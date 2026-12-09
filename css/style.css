@@ -68,3 +68,34 @@
 }
 .toast{max-width:90vw;text-align:center}
 @media(max-width:800px){.toast{bottom:170px;font-size:13px}}
+
+/* ================= v6 : touch devices (phones + iPad), fullscreen, safe areas ================= */
+html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none}
+body{position:fixed;inset:0}
+.screen{height:100vh;height:100dvh}
+/* iPad / phones are detected by touch support (not by screen size), so the joystick also appears on tablets */
+.touch-device .mobile-controls{display:flex;bottom:max(20px,env(safe-area-inset-bottom));left:max(22px,env(safe-area-inset-left));right:max(22px,env(safe-area-inset-right))}
+.touch-device .joystick,.touch-device .mobile-interact{pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none}
+.touch-device .interact-hint{display:none}          /* the "สำรวจ" button replaces it on touch screens */
+.touch-device .mobile-interact{min-width:112px;min-height:64px;font-size:20px}
+.mobile-interact.hidden{display:none!important}     /* the interact button only exists while an item is in range */
+.touch-device .game-hud{padding-top:max(12px,env(safe-area-inset-top));padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+.touch-device .objective{left:max(14px,env(safe-area-inset-left))}
+.touch-device .toast{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 150px)}
+.touch-device .npc-ui{padding-left:max(18px,env(safe-area-inset-left))}
+.hud-icon.hidden{display:none}
+
+/* big close buttons */
+.npc-ui .dialog-close,.big-close{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:12px 30px;font-size:19px;font-weight:500;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.55);border-radius:999px;text-decoration:none;backdrop-filter:blur(6px)}
+.npc-ui .dialog-close{align-self:flex-start;margin-top:16px}
+.npc-ui .dialog-close:hover,.big-close:hover{background:rgba(255,255,255,.26)}
+.corner-close.big-close{position:absolute;top:14px;right:14px;z-index:3;min-height:48px;padding:10px 22px;font-size:18px;background:rgba(40,26,62,.92)}
+.big-close-bottom{display:flex;width:100%;margin-top:18px}
+.journal-card{padding-top:76px}
+
+/* choices: text only */
+.npc-choices{padding-right:0;align-items:flex-start}
+.npc-choice{padding:15px 34px}
+@media(max-width:800px){.npc-choice{padding:13px 20px}}
+.npc-choice:hover,.npc-choice:focus-visible,.npc-choice:active{background:linear-gradient(90deg,#ffd45e,#f6b830);color:#2a1d05}
+.modal-card .corner-close.big-close{width:auto;left:auto;right:14px;top:14px}

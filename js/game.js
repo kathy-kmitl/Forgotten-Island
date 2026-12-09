@@ -2240,57 +2240,85 @@ function freshState(){return {version:3,started:false,completed:false,chapter:1,
 function loadSave(){try{let s=JSON.parse(localStorage.getItem(SAVE_KEY));return s?.version===3?s:null}catch(e){return null}}
 function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));$('continue-btn').hidden=!(state.started&&!state.completed)}catch(e){}}
 function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));$(id).classList.remove('hidden')}
-/* ---------- BGM ---------- */
+/* ---------- touch / fullscreen helpers ---------- */
+const IS_TOUCH=('ontouchstart' in window)||(navigator.maxTouchPoints>0)||(window.matchMedia&&matchMedia('(any-pointer:coarse)').matches);
+document.documentElement.classList.toggle('touch-device',!!IS_TOUCH);   /* iPad / phones: show joystick + interact button */
+function fsElement(){return document.fullscreenElement||document.webkitFullscreenElement||null}
+function fsSupported(){return !!(document.fullscreenEnabled||document.webkitFullscreenEnabled)}
+function enterFullscreen(){
+ const el=document.documentElement,rq=el.requestFullscreen||el.webkitRequestFullscreen;
+ if(!rq||fsElement())return;
+ try{const r=rq.call(el,{navigationUI:'hide'});if(r&&r.catch)r.catch(()=>{})}catch(e){}
+}
+function toggleFullscreen(){
+ if(fsElement()){const ex=document.exitFullscreen||document.webkitExitFullscreen;if(ex)try{ex.call(document)}catch(e){}}else enterFullscreen();
+}
+
+/* ---------- BGM (single owner: only ONE track can ever be playing) ---------- */
 const AUDIO_EXTS=['mp3','m4a','ogg','wav'];
+const VOLUME_OK=(()=>{try{const t=new Audio();t.volume=.5;return Math.abs(t.volume-.5)<.01}catch(e){return false}})(); /* iOS/iPadOS: volume is read-only */
+let audioSuspended=false;
 function setSoundHint(show){const el=$('sound-hint');if(el)el.classList.toggle('hidden',!show)}
 function makeAudio(track,loop){
- const a=new Audio();a.loop=loop;a.preload='auto';a._want=false;let i=0;
+ const a=new Audio();a.loop=loop;a.preload='auto';a._want=false;a._track=track;let i=0;
  const tryNext=()=>{ /* sound/<track>.mp3 first, then other common formats */
+  if(a._dead)return;
   if(i>=AUDIO_EXTS.length){console.warn(`BGM file not found: sound/${track}.(${AUDIO_EXTS.join('|')})`);return}
   a.src=`sound/${track}.${AUDIO_EXTS[i++]}`;a.load();
-  if(a._want){const p=a.play();if(p&&p.catch)p.catch(()=>{})}
+  if(a._want&&!audioSuspended){const p=a.play();if(p&&p.catch)p.catch(()=>{})}
  };
- a.addEventListener('error',tryNext);a.addEventListener('playing',()=>setSoundHint(false));
+ a.addEventListener('error',tryNext);a.addEventListener('playing',()=>{if(a===audio)setSoundHint(false)});
  tryNext();return a;
 }
 function playAudio(a){
- a._want=true;const p=a.play();
+ a._want=true;if(audioSuspended)return;
+ const p=a.play();
  if(p&&p.catch)p.catch(err=>{if(err&&err.name==='NotAllowedError')setSoundHint(true)});
 }
+function killAudio(a){   /* hard stop: pause + rewind + release the file */
+ a._want=false;a._dead=true;
+ try{a.pause();a.currentTime=0;a.removeAttribute('src');a.load()}catch(e){}
+ audioPlayers=audioPlayers.filter(x=>x!==a);
+}
 function setAudio(track,loop=true){
- if(audioTrack===track){
-   if(audio.paused)playAudio(audio);
-   return;
+ if(audioTrack===track&&audio&&!audio._dead){
+  if(audio.paused)playAudio(audio);
+  return;
  }
  audioTrack=track;
- if(audioFade)clearInterval(audioFade);
- if(!track){audioPlayers.forEach(a=>{a.pause();a.currentTime=0});audioPlayers=[];return}
- const next=makeAudio(track,loop);next.volume=0;
- audioPlayers.push(next);playAudio(next);
- audio=next;
- audioFade=setInterval(()=>{
-   audioPlayers.forEach(a=>{
-     if(a===next)a.volume=Math.min(.55,a.volume+.055);
-     else a.volume=Math.max(0,a.volume-.085);
-   });
-   audioPlayers=audioPlayers.filter(a=>{if(a!==next&&a.volume<=.01){a.pause();a.currentTime=0;return false}return true});
-   if(audioPlayers.length===1&&audioPlayers[0]===next){clearInterval(audioFade);audioFade=null}
- },90);
+ if(audioFade){clearInterval(audioFade);audioFade=null}
+ const olds=audioPlayers.slice();
+ if(!track){olds.forEach(killAudio);audio=null;return}
+ if(!VOLUME_OK)olds.forEach(killAudio);              /* iOS can't fade: cut the old track immediately */
+ const next=makeAudio(track,loop);
+ if(VOLUME_OK)next.volume=0;
+ audioPlayers.push(next);audio=next;playAudio(next);
+ if(VOLUME_OK&&olds.length){
+  audioFade=setInterval(()=>{
+   next.volume=Math.min(.55,next.volume+.055);
+   olds.forEach(o=>{o.volume=Math.max(0,o.volume-.085)});
+   if(next.volume>=.55){clearInterval(audioFade);audioFade=null}
+  },90);
+  setTimeout(()=>olds.forEach(killAudio),1100);        /* whatever happens, old tracks are stopped for good */
+ }else if(VOLUME_OK){
+  audioFade=setInterval(()=>{next.volume=Math.min(.55,next.volume+.055);if(next.volume>=.55){clearInterval(audioFade);audioFade=null}},90);
+ }else next.volume=1;
 }
+function suspendAudio(){audioSuspended=true;audioPlayers.forEach(a=>{try{a.pause()}catch(e){}})}
+function resumeAudio(){audioSuspended=false;if(audio&&audio._want&&!audio._dead&&audio.paused)playAudio(audio)}
 /* The menu BGM is chapter0. Browsers refuse to autoplay audio until the visitor interacts with the page, so the
    first click / tap / key press starts it (a small hint is shown on the menu until then). */
 function playMenuAudio(){setAudio('chapter0')}
 function armAudioUnlock(){
  const evs=['pointerdown','pointerup','mousedown','touchend','keydown','click'];
- const off=()=>evs.forEach(e=>window.removeEventListener(e,unlock,true));
- function unlock(){
-  if(!audioTrack)return;
-  if(!audio.paused){setSoundHint(false);off();return}
-  audio._want=true;const p=audio.play();
-  if(p&&p.then)p.then(()=>{setSoundHint(false);off()}).catch(()=>{});else off();
- }
- evs.forEach(e=>window.addEventListener(e,unlock,true));
- document.addEventListener('visibilitychange',()=>{if(!document.hidden&&audioTrack&&audio.paused&&audio._want&&mode!=='paused')audio.play().catch(()=>{})});
+ evs.forEach(e=>window.addEventListener(e,()=>{
+  if(!audioTrack||!audio||audio._dead||document.hidden)return;
+  if(audio.paused){audioSuspended=false;audio._want=true;const p=audio.play();if(p&&p.then)p.then(()=>setSoundHint(false)).catch(()=>{})}else setSoundHint(false);
+ },true));
+ /* screen lock / app switch / tab hidden / leaving the page -> silence; coming back -> resume */
+ document.addEventListener('visibilitychange',()=>{document.hidden?suspendAudio():resumeAudio()});
+ window.addEventListener('pagehide',suspendAudio);
+ window.addEventListener('pageshow',()=>{if(!document.hidden)resumeAudio()});
 }
 let engineReady=false;
 function ensure3D(){
@@ -2424,7 +2452,7 @@ function updatePlayer(dt){
  player.position.y=curMap.heightAt(player.position.x,player.position.z)+footOffset;
  nearest=null;let best=Infinity;
  interactables.forEach(o=>{if(!o.visible)return;let d=Math.hypot(player.position.x-o.position.x,player.position.z-o.position.z);if(d<o.userData.radius&&d<best){best=d;nearest=o}});
- $('interact-hint').classList.toggle('hidden',!nearest);if(nearest)$('interact-hint').textContent=`E / แตะ เพื่อสำรวจ · ${nearest.userData.label}`;
+ $('interact-hint').classList.toggle('hidden',!nearest);$('mobile-interact').classList.toggle('hidden',!nearest);if(nearest)$('interact-hint').textContent=`E / แตะ เพื่อสำรวจ · ${nearest.userData.label}`;
  updateObjective();
  if(performance.now()-(state.lastSave||0)>6000){state.position={x:player.position.x,z:player.position.z};state.posChapter=state.chapter;save();state.lastSave=performance.now()}
 }
@@ -2440,7 +2468,7 @@ function openDialog(obj){
  let list=$('dialog-choices');list.innerHTML='';
  scenario.choices.forEach((choice,i)=>{
   const letter=String.fromCharCode(65+i);let b=document.createElement('button');b.type='button';b.className='npc-choice';
-  b.innerHTML='<b></b><span class="badge"></span>';b.querySelector('b').textContent=choice.label;b.querySelector('.badge').textContent=letter;
+  b.textContent=choice.label;   /* choice text only (the A-D letter is kept internally for saving) */
   b.addEventListener('click',()=>choose(choice,letter));list.appendChild(b)
  });
  $('dialog-overlay').classList.remove('hidden');
@@ -2514,7 +2542,7 @@ function setup(){
  $('continue-btn').hidden=!(state.started&&!state.completed);
  const sharedId=new URLSearchParams(location.search).get('ending');
  if(sharedId){const shared=endings.find(e=>e.id===sharedId);if(shared){state.ending=shared.id;$('result-title').textContent=shared.name;$('result-thai').textContent=shared.thai;$('result-description').textContent=shared.desc;$('result-quote').textContent=`“${shared.quote}”`;let ix=endings.indexOf(shared)+1;let stem=['keeper','truth','voyager','shadow','guardian','wanderer','awakener'][ix-1];$('result-art').dataset.landscape=`ending/${ix}.1${stem}.jpeg`;$('result-art').dataset.portrait=`ending/${ix}.2${stem}.jpeg`;updateResultImage();$('result-traits').innerHTML='';showScreen('result-screen');}}
- $('start-btn').onclick=()=>{showSelectError('');showScreen('character-screen');chooseCharacter(selectedCharacter);playMenuAudio()};
+ $('start-btn').onclick=()=>{if(IS_TOUCH)enterFullscreen();showSelectError('');showScreen('character-screen');chooseCharacter(selectedCharacter);playMenuAudio()};
  $('continue-btn').onclick=()=>{if(loadSave()){state=loadSave();selectedCharacter=state.character||'female';enterGame()}};
  document.querySelectorAll('.character-card').forEach(c=>c.addEventListener('click',()=>chooseCharacter(c.dataset.character)));
  $('character-confirm').onclick=startNew;
@@ -2528,7 +2556,10 @@ function setup(){
  $('credit-back').onclick=()=>{showScreen('result-screen');playMenuAudio()};
  $('play-again').onclick=()=>{localStorage.removeItem(SAVE_KEY);location.reload()};
  $('journal-btn').onclick=()=>{let panel=$('journal-panel');panel.classList.toggle('hidden');$('journal-list').innerHTML=state.memories.map((m,i)=>`<p><b>MEMORY ${i+1}</b><br>${escapeText(m)}</p>`).join('')};
- $('journal-close').onclick=()=>$('journal-panel').classList.add('hidden');
+ $('journal-close').onclick=$('journal-close2').onclick=()=>$('journal-panel').classList.add('hidden');
+ const fsb=$('fs-btn');if(fsb){if(fsSupported()){fsb.onclick=toggleFullscreen}else fsb.classList.add('hidden')}
+ ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(resize,120)));
+ if(window.visualViewport)visualViewport.addEventListener('resize',()=>setTimeout(resize,80));
  $('mobile-interact').onclick=()=>{if(mode==='playing'&&nearest)openDialog(nearest)};
  $('dialog-overlay').addEventListener('click',e=>{if(e.target===$('dialog-overlay')){}});
  setupControls();window.addEventListener('resize',updateResultImage);

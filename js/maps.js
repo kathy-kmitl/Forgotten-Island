@@ -4,6 +4,7 @@
  */
 function createIslandMaps() {
   let scene = null, mapGroup = null, ROCK_OBSTACLES = [];
+    // ============================================================================
     // 1. DUAL MAP DATA SPECIFICATION
     // ============================================================================
     const MAP_CONFIG_BEACH = {
@@ -242,7 +243,12 @@ function createIslandMaps() {
 
     function getRawForestHeight(x, z) {
       const pathX = getPathX(z);
-      const dist = Math.abs(x - pathX);
+      let dist = Math.abs(x - pathX);
+      
+      // ทำทางเดินส่วนแยกซ้ายขวาช่วง Z < -35 ให้แบนราบระดับเดียวกันกับทางเดินดั้งเดิม และกำจัดเนินดินลาดชันขวากซ้ายขวาออกให้หมด
+      if (z < -35) {
+        return 0.15; // คืนค่าระนาบแบนราบสมบูรณ์แบบเพื่อเอาเนินดินสูงชันซ้ายขวาออกไป
+      }
       
       let h = 0.15;
       if (dist > 4.5) {
@@ -390,7 +396,6 @@ function createIslandMaps() {
       }
       return { minX: -11.0, maxX: 11.0 }; // Mound 3
     }
-
     // ============================================================================
     // 4. LOW-POLY PROCEDURAL SHAPE BUILDERS
     // ============================================================================
@@ -784,7 +789,20 @@ function createIslandMaps() {
         pos.setY(i, vy);
 
         const pathX = getPathX(vz);
-        const dist = Math.abs(vx - pathX);
+        let dist = Math.abs(vx - pathX);
+        
+        // ทางแยกกากบาทช่วงเริ่มต้นแผนที่ 2 (Z < -35) แยกซ้ายขวาตามรูปถ่ายอ้างอิงใหม่ล่าสุด
+        if (vz < -35) {
+          const distStraight = Math.abs(vx - pathX);
+          const distToJunctionZ = Math.abs(vz - (-56));
+          
+          let distHorizontal = 999;
+          if (vx >= -14 && vx <= 14) {
+            distHorizontal = distToJunctionZ;
+          }
+          dist = Math.min(distStraight, distHorizontal);
+        }
+
         let col;
         if (dist < 3.2) {
           col = cPath; // สีแดงผสมน้ำตาลเข้มสำหรับแนวทางเดินหลัก
@@ -886,23 +904,155 @@ function createIslandMaps() {
 
       // 6.3 Procedural trees (Crimson red & Amber yellow matching reference)
       for (let z = -80; z <= 80; z += 13) {
-        // Left side trees
-        const lx = getPathX(z) - 9.5 - Math.random() * 5.0;
+        let lx, rx;
+        if (z < -35) {
+          // เลื่อนตำแหน่งต้นไม้ให้ออกไปด้านข้างลึกขึ้น เพื่อหลีกเลี่ยงการสปอว์นทับทางแยกซ้ายและขวาตัวใหม่!
+          lx = getPathX(z) - 13.5 - Math.random() * 4.0;
+          rx = getPathX(z) + 13.5 + Math.random() * 4.0;
+        } else {
+          lx = getPathX(z) - 9.5 - Math.random() * 5.0;
+          rx = getPathX(z) + 9.5 + Math.random() * 5.0;
+        }
+
         const colorL = Math.random() > 0.4 ? 0x991b1b : 0xd97706; // Red vs. Yellow/Amber
         createForestTree(lx, z, colorL);
 
-        // Right side trees
-        const rx = getPathX(z) + 9.5 + Math.random() * 5.0;
         const colorR = Math.random() > 0.4 ? 0x991b1b : 0xd97706;
         createForestTree(rx, z, colorR);
       }
 
+      // สร้างต้นไม้พิเศษสีแดงมีกระดิ่งทองคำแขวนอยู่ตรงทางแยกซ้าย (Golden Bell Autumn Tree at Left Fork, Z = -56)
+      {
+        const bz = -56;
+        const bx = getPathX(bz) - 8.5; // ขอบทางแยกซ้าย
+        const by = getForestTerrainHeight(bx, bz);
+
+        const bellTreeGroup = new THREE.Group();
+        bellTreeGroup.position.set(bx, by, bz);
+
+        const trunkMat = new THREE.MeshLambertMaterial({ color: 0x54361e, flatShading: true });
+        const foliageMat = new THREE.MeshLambertMaterial({ color: 0x991b1b, flatShading: true }); // สีแดงแครนเบอร์รี่ต้นฉบับ
+
+        // Trunk
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 4.0, 5), trunkMat);
+        trunk.position.y = 2.0;
+        trunk.castShadow = true;
+        bellTreeGroup.add(trunk);
+
+        // Foliage layers
+        for (let j = 0; j < 3; j++) {
+          const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 - j * 0.3, 0), foliageMat);
+          leaves.position.y = 3.2 + j * 1.1;
+          leaves.castShadow = true;
+          bellTreeGroup.add(leaves);
+        }
+
+        // Horizontal branch pointing right (+X) to hang the bell
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.6, 5), trunkMat);
+        branch.position.set(0.8, 2.8, 0);
+        branch.rotation.z = -Math.PI / 2;
+        branch.castShadow = true;
+        bellTreeGroup.add(branch);
+
+        // Golden Bell - ปรับปรุงตัวกระดิ่งทองคำให้สเกลลงเล็กน้อยตามสัดส่วนที่พอดีและสวยงาม (ลดจากขนาดยักษ์ลง 30%)
+        const bellGroup = new THREE.Group();
+        bellGroup.position.set(1.5, 2.3, 0); // hanging from the branch tip
+
+        const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, flatShading: true }); // สีทองสว่างใส
+        const darkGoldMat = new THREE.MeshLambertMaterial({ color: 0xd97706, flatShading: true }); // ทองแดงเข้มขุมทรัพย์
+
+        // 1. หูแขวนห่วงกลมด้านบนประภาคารกระดิ่ง (Top Hook)
+        const hook = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 5, 8), goldMat);
+        hook.position.y = 0.35;
+        hook.rotation.y = Math.PI / 4;
+        bellGroup.add(hook);
+
+        // 2. คอระฆังส่วนบน (Neck Segment)
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.19, 0.24, 6), goldMat);
+        neck.position.y = 0.21;
+        neck.castShadow = true;
+        bellGroup.add(neck);
+
+        // 3. ตัวระฆังหลักทรงเหลี่ยมบานออก (Main Bell Body)
+        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.40, 0.45, 6), goldMat);
+        body.position.y = -0.14;
+        body.castShadow = true;
+        bellGroup.add(body);
+
+        // 4. ขอบระฆังส่วนบานล่างสุด (Flared Rim Segment)
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.50, 0.17, 6), goldMat);
+        rim.position.y = -0.45;
+        rim.castShadow = true;
+        bellGroup.add(rim);
+
+        // 5. ลิ่มตีระฆังขนาดใหญ่ห้อยยื่นลงมา (Large Clapper)
+        const clapperStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 4), darkGoldMat);
+        clapperStem.position.y = -0.35;
+        clapperStem.castShadow = true;
+        const clapperBall = new THREE.Mesh(new THREE.SphereGeometry(0.09, 5, 5), darkGoldMat);
+        clapperBall.position.y = -0.63; // ห้อยพ้นขอบระฆังออกมาให้มองเห็นเด่นชัดดั่งในรูปภาพอ้างอิง
+        clapperBall.castShadow = true;
+        bellGroup.add(clapperStem, clapperBall);
+
+        // Small warm light to highlight the bell
+        const bellLight = new THREE.PointLight(0xfacc15, 2.0, 8);
+        bellLight.position.set(0, -0.4, 0);
+        bellGroup.add(bellLight);
+
+        bellTreeGroup.add(bellGroup);
+        mapGroup.add(bellTreeGroup);
+
+        ROCK_OBSTACLES.push({ x: bx, z: bz, radius: 1.1 });
+      }
+
+      // ปลูกกลุ่มโขดหินและต้นไม้กั้นฝั่งสุดทางแยกซ้ายและขวา เพื่อไม่ให้ผู้เล่นเดินออกนอกแผนที่ไกลเกินไป (แต่ยังเดินสำรวจสั้นๆ ได้)
+      createRock(-11, -55, 4, 1.8, 1.4, 0x64748b);
+      createRock(-12.5, -57.5, 5, 2.2, 1.8, 0x475569);
+      createRock(11, -55, 4, 1.8, 1.4, 0x64748b);
+      createRock(12.5, -57.5, 5, 2.2, 1.8, 0x475569);
+
+      // วางเสาไฟตะเกียงไม้แบบชนบทดั้งเดิมที่หัวโค้งทางแยก (Rustic Wood Lantern Post at Corner)
+      {
+        const lx = -4.2;
+        const lz = -61;
+        const ly = getForestTerrainHeight(lx, lz);
+        const lGroup = new THREE.Group();
+        lGroup.position.set(lx, ly, lz);
+
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.8, 5), new THREE.MeshLambertMaterial({ color: 0x54361e }));
+        post.position.y = 0.9;
+        post.castShadow = true;
+        lGroup.add(post);
+
+        const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.65, 4), new THREE.MeshLambertMaterial({ color: 0x54361e }));
+        hanger.position.set(0.22, 1.7, 0);
+        hanger.rotation.z = Math.PI/2;
+        lGroup.add(hanger);
+
+        const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), new THREE.MeshLambertMaterial({ color: 0xfef08a }));
+        lantern.position.set(0.45, 1.5, 0);
+        lGroup.add(lantern);
+
+        const pLight = new THREE.PointLight(0xf97316, 2.2, 9);
+        pLight.position.set(0.45, 1.5, 0);
+        lGroup.add(pLight);
+
+        mapGroup.add(lGroup);
+        ROCK_OBSTACLES.push({ x: lx, z: lz, radius: 0.6 });
+      }
+
       // Add rocks and grass along the trail
       for (let z = -75; z <= 75; z += 30) {
-        createRock(getPathX(z) + 4.5, z + 2.5, 1.4, 1.1, 1.4, 0x64748b);
+        if (z === -75) {
+          createRock(getPathX(z) + 8.5, z + 2.5, 1.4, 1.1, 1.4, 0x64748b); // เลื่อนหินหลบทางโค้งขวาป้องขวางทางแยกที่ทำใหม่
+        } else if (z === 45) {
+          // ข้ามการวางก้อนหินตรงพิกัดนี้ เพื่อไม่ให้ไปตั้งบดบังกระจกเงาบานใหญ่ของบ้านร้างฝั่งตรงข้าม
+        } else {
+          createRock(getPathX(z) + 4.5, z + 2.5, 1.4, 1.1, 1.4, 0x64748b);
+        }
         createGrassTuft(getPathX(z) - 4.2, z - 2.5, 1.0, 0xb91c1c); // red grass
       }
-      createRock(-4.0, -50, 1.2, 0.9, 1.2);
+      createRock(-11.0, -50, 1.2, 0.9, 1.2); // เลื่อนหินหลบทางโค้งซ้ายป้องขวางทางแยกที่ทำใหม่
       createRock(6.0, -10, 1.6, 1.2, 1.6);
       createRock(-5.0, 35, 1.4, 1.0, 1.3);
 
@@ -913,15 +1063,15 @@ function createIslandMaps() {
       const deadGroup = new THREE.Group();
       deadGroup.position.set(dx, dy, dz);
 
-      // ต้นไม้สีเหลืองทองแบบบิดเกลี้ยวและแตกกิ่งก้านสาขาสามมิติตามภาพถ่ายต้นฉบับ
+      // ต้นไม้สีเหลืองทองแบบบิดเกลี้ยวและแตกกิ่งก้านสาขาสามมิติตามภาพถ่ายต้นฉบับ - ขยายขนาดใหญ่ขึ้น 2 เท่าให้สมจริงน่าเกรงขาม
       const treeGroup = new THREE.Group();
       const woodMat = new THREE.MeshLambertMaterial({ color: 0xe3be74, flatShading: true }); // sand-gold wood
 
-      // ลำต้นหลักสลับสโลปโค้งเอียงให้ดูขรุขระตามธรรมชาติ
+      // ลำต้นหลักสลับสโลปโค้งเอียงสเกลยักษ์ใหญ่โต (สองเท่าตัว!)
       const segments = [
-        { h: 1.2, rB: 0.42, rT: 0.36, dx: 0.0, dy: 0.6, dz: 0.0, rotX: 0.1, rotZ: -0.1 },
-        { h: 1.1, rB: 0.36, rT: 0.28, dx: -0.1, dy: 1.6, dz: 0.08, rotX: -0.15, rotZ: 0.2 },
-        { h: 1.0, rB: 0.28, rT: 0.22, dx: 0.1, dy: 2.5, dz: -0.05, rotX: 0.2, rotZ: -0.1 }
+        { h: 2.4, rB: 0.72, rT: 0.62, dx: 0.0, dy: 1.2, dz: 0.0, rotX: 0.1, rotZ: -0.1 },
+        { h: 2.2, rB: 0.62, rT: 0.48, dx: -0.18, dy: 3.2, dz: 0.15, rotX: -0.15, rotZ: 0.2 },
+        { h: 2.0, rB: 0.48, rT: 0.38, dx: 0.18, dy: 5.0, dz: -0.1, rotX: 0.2, rotZ: -0.1 }
       ];
 
       segments.forEach((seg) => {
@@ -933,44 +1083,43 @@ function createIslandMaps() {
         treeGroup.add(tMesh);
       });
 
-      // รากไม้หยั่งลึกคดเคี้ยวลงผืนดิน
+      // รากไม้ใหญ่ยักษ์หยั่งลึกคดเคี้ยวแผ่ซ่านลงผืนดิน (หลบพิกัดแกนใต้ Z- เพื่อไม่ให้รากไม้ทับตัวตุ๊กตา)
       const rootCoords = [
-        { rX: 0.4, rY: -0.5, rZ: 0.4, l: 1.6, rotY: 0.4, rotX: 0.4 },
-        { rX: -0.4, rY: -0.4, rZ: -0.3, l: 1.4, rotY: 2.2, rotX: 0.3 },
-        { rX: -0.5, rY: -0.4, rZ: 0.4, l: 1.5, rotY: -1.2, rotX: 0.3 },
-        { rX: 0.4, rY: -0.4, rZ: -0.4, l: 1.4, rotY: -0.4, rotX: -0.3 }
+        { rX: 0.8, rY: -0.5, rZ: 0.8, l: 3.2, rotY: 0.4, rotX: 0.4 },
+        { rX: -1.0, rY: -0.4, rZ: 0.8, l: 3.0, rotY: -1.2, rotX: 0.3 },
+        { rX: -1.0, rY: -0.4, rZ: -0.8, l: 3.0, rotY: -1.2, rotX: -0.3 }
       ];
 
       rootCoords.forEach((rc) => {
-        const root = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.24, rc.l, 5), woodMat);
+        const root = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.42, rc.l, 5), woodMat);
         root.position.set(rc.rX, 0.1, rc.rZ);
         root.rotation.set(rc.rotX, rc.rotY, 1.2);
         root.castShadow = true;
         treeGroup.add(root);
       });
 
-      // กิ่งก้านบิดเกลี้ยวแตกแขนงพุ่งขึ้นท้องฟ้า (ตรงตามรูปภาพ!)
+      // กิ่งก้านบิดเกลี้ยวโค้งแตกกิ่งสาขายักษ์พุ่งทะยานสู่ท้องฟ้ายามราตรี (สเกลยักษ์!)
       const branches = [
-        { px: -0.2, py: 1.8, pz: 0.1, length: 1.6, rB: 0.22, rT: 0.12, rotX: -0.4, rotY: 1.4, rotZ: 0.8,
+        { px: -0.36, py: 3.6, pz: 0.18, length: 3.2, rB: 0.38, rT: 0.22, rotX: -0.4, rotY: 1.4, rotZ: 0.8,
           twigs: [
-            { px: 0.8, py: 0.4, pz: 0.0, l: 0.8, rB: 0.1, rT: 0.05, rotX: 0.3, rotY: 0.5, rotZ: 0.6 },
-            { px: 1.2, py: -0.1, pz: 0.2, l: 0.7, rB: 0.08, rT: 0.04, rotX: -0.4, rotY: -0.6, rotZ: 0.5 }
+            { px: 1.4, py: 0.8, pz: 0.0, l: 1.6, rB: 0.18, rT: 0.08, rotX: 0.3, rotY: 0.5, rotZ: 0.6 },
+            { px: 2.2, py: -0.2, pz: 0.4, l: 1.4, rB: 0.14, rT: 0.06, rotX: -0.4, rotY: -0.6, rotZ: 0.5 }
           ]
         },
-        { px: 0.2, py: 2.0, pz: -0.1, length: 1.7, rB: 0.24, rT: 0.13, rotX: 0.3, rotY: -1.2, rotZ: -0.9,
+        { px: 0.36, py: 4.0, pz: -0.18, length: 3.4, rB: 0.42, rT: 0.24, rotX: 0.3, rotY: -1.2, rotZ: -0.9,
           twigs: [
-            { px: 0.9, py: 0.4, pz: 0.0, l: 0.9, rB: 0.11, rT: 0.05, rotX: -0.2, rotY: 0.4, rotZ: -0.7 },
-            { px: 1.3, py: -0.2, pz: -0.2, l: 0.6, rB: 0.07, rT: 0.03, rotX: 0.4, rotY: -0.5, rotZ: -0.4 }
+            { px: 1.6, py: 0.8, pz: 0.0, l: 1.8, rB: 0.2, rT: 0.08, rotX: -0.2, rotY: 0.4, rotZ: -0.7 },
+            { px: 2.4, py: -0.4, pz: -0.4, l: 1.2, rB: 0.12, rT: 0.05, rotX: 0.4, rotY: -0.5, rotZ: -0.4 }
           ]
         },
-        { px: 0.0, py: 2.8, pz: 0.0, length: 1.4, rB: 0.18, rT: 0.09, rotX: -0.2, rotY: 0.8, rotZ: 0.5,
+        { px: 0.0, py: 5.6, pz: 0.0, length: 2.8, rB: 0.32, rT: 0.16, rotX: -0.2, rotY: 0.8, rotZ: 0.5,
           twigs: [
-            { px: 0.8, py: 0.3, pz: 0.1, l: 0.7, rB: 0.08, rT: 0.04, rotX: 0.2, rotY: 0.3, rotZ: 0.4 }
+            { px: 1.4, py: 0.6, pz: 0.2, l: 1.4, rB: 0.14, rT: 0.06, rotX: 0.2, rotY: 0.3, rotZ: 0.4 }
           ]
         },
-        { px: 0.1, py: 2.9, pz: -0.1, length: 1.5, rB: 0.18, rT: 0.09, rotX: 0.2, rotY: -0.8, rotZ: -0.5,
+        { px: 0.18, py: 5.8, pz: -0.18, length: 3.0, rB: 0.32, rT: 0.16, rotX: 0.2, rotY: -0.8, rotZ: -0.5,
           twigs: [
-            { px: 0.8, py: 0.3, pz: -0.1, l: 0.8, rB: 0.08, rT: 0.04, rotX: -0.2, rotY: -0.3, rotZ: -0.4 }
+            { px: 1.4, py: 0.6, pz: -0.2, l: 1.6, rB: 0.14, rT: 0.06, rotX: -0.2, rotY: -0.3, rotZ: -0.4 }
           ]
         }
       ];
@@ -1049,9 +1198,9 @@ function createIslandMaps() {
       stitch.rotation.z = 0.1;
       doll.add(stitch);
 
-      // วางตำแหน่งตุ๊กตาให้นั่งอิงและเอนพิงโคนต้นไม้สีทองอย่างอบอุ่น
-      doll.position.set(0.0, 0.05, 0.48);
-      doll.rotation.set(-0.14, 0, 0); // เอนหลังอิง
+      // วางตำแหน่งตุ๊กตาให้นั่งอิงและเอนพิงโคนต้นไม้สีทองอย่างอบอุ่น (หันหน้ามาทางทิศใต้ Z-)
+      doll.position.set(0.0, 0.05, -0.85);
+      doll.rotation.set(-0.14, Math.PI, 0); // เอนหลังอิง หันหน้ากลับมารับสายตาผู้เล่นที่เดินมาจากจุดเริ่มต้น (Z-)
       deadGroup.add(doll);
 
       mapGroup.add(deadGroup);
@@ -1111,32 +1260,139 @@ function createIslandMaps() {
       const ruin = new THREE.Group();
       ruin.position.set(rx, ry, rz);
 
-      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x475569, flatShading: true });
-      // Back broken wall
-      const wallBack = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.4, 0.6), stoneMat);
-      wallBack.position.set(0, 1.2, -2.0);
-      // Left broken wall
-      const wallLeft = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.6, 4.0), stoneMat);
-      wallLeft.position.set(-2.2, 0.8, 0);
-      // Right partially complete wall
-      const wallRight = new THREE.Mesh(new THREE.BoxGeometry(0.6, 2.8, 2.4), stoneMat);
-      wallRight.position.set(2.2, 1.4, -0.8);
-      ruin.add(wallBack, wallLeft, wallRight);
+      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x8a7f75, flatShading: true }); // ปูนฉาบดิบสไตล์ยุโรปโบราณ
+      const brickMat = new THREE.MeshLambertMaterial({ color: 0x475569, flatShading: true }); // ก้อนอิฐศิลาเทา
+      const darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x78350f, flatShading: true }); // ไม้เก่า
 
-      // Mirror inside
-      const frame = new THREE.Mesh(new THREE.BoxGeometry(1.5, 2.2, 0.15), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-      frame.position.set(0, 1.1, -1.5);
-      frame.rotation.y = 0.12;
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 1.9), new THREE.MeshPhongMaterial({ color: 0xe2e8f0, specular: 0xffffff, shininess: 90 }));
-      pane.position.set(0, 1.1, -1.4);
-      pane.rotation.y = 0.12;
-      ruin.add(frame, pane);
+      // 1. พื้นระแนงแผ่นไม้ปูพื้นกระดานกระดำกระด่าง (Wooden Floorboard Platform)
+      const floorPlatform = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.15, 4.0), new THREE.MeshLambertMaterial({ color: 0xa16207, flatShading: true }));
+      floorPlatform.position.y = 0.075;
+      floorPlatform.receiveShadow = true;
+      ruin.add(floorPlatform);
 
-      // Cloth
-      const cloth = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 1), new THREE.MeshLambertMaterial({ color: 0xe2e8f0, flatShading: true }));
-      cloth.position.set(-0.6, 0.15, -0.4);
-      cloth.scale.set(1.7, 0.15, 1.3);
-      ruin.add(cloth);
+      // วางแนวบอร์ดระแนงไม้ลวดลายตารางเฉียงๆ ให้ดูสมจริงพังทลาย
+      for (let w = 0; w < 4; w++) {
+        const board = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.02, 0.4), new THREE.MeshLambertMaterial({ color: 0x713f12 }));
+        board.position.set(0, 0.16, -1.5 + w * 1.0);
+        ruin.add(board);
+      }
+
+      // 2. บันไดหินทางขึ้น 3 ขั้นด้านซ้ายฝั่งทางเดินติดถนน (Entrance Steps)
+      for (let s = 0; s < 3; s++) {
+        const step = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.45 - s * 0.1), brickMat);
+        step.position.set(-2.5, 0.06 + s * 0.12, -0.8 + s * 0.1);
+        step.castShadow = true;
+        ruin.add(step);
+      }
+
+      // 3. กำแพงบ้านพังทลาย (Broken Walls)
+      // กำแพงด้านหลัง (ฝั่งทิศใต้ South) - มีแนวหน้าต่างไม้กากบาท
+      const wallEast = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 0.6), stoneMat);
+      wallEast.position.set(0.0, 1.6, 2.0);
+      wallEast.castShadow = true;
+      wallEast.receiveShadow = true;
+      ruin.add(wallEast);
+
+      // หน้าต่างไม้กากบาทโบราณบนกำแพงหลังฝั่งขวา (Ornate Wooden Window Cross Frame)
+      const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.4, 1.0), darkWoodMat);
+      winFrame.position.set(0.95, 1.8, 2.0);
+      winFrame.rotation.y = Math.PI / 2;
+      winFrame.castShadow = true;
+      const winBarV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.3, 0.06), darkWoodMat);
+      winBarV.position.set(0.95, 1.8, 2.0);
+      const winBarH = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.9), darkWoodMat);
+      winBarH.position.set(0.95, 1.8, 2.0);
+      ruin.add(winFrame, winBarV, winBarH);
+
+      // กำแพงด้านขวาที่พังทลายเป็นรอยขั้นอิฐ (East Wall with Stepped Crumble Bricks)
+      const wallNorthBase = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 4.0), stoneMat);
+      wallNorthBase.position.set(2.2, 0.6, 0.0);
+      wallNorthBase.castShadow = true;
+      const wallNorthMid = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 2.4), stoneMat);
+      wallNorthMid.position.set(2.2, 1.7, 0.8);
+      wallNorthMid.castShadow = true;
+      const wallNorthTop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 1.2), stoneMat);
+      wallNorthTop.position.set(2.2, 2.6, 1.4);
+      wallNorthTop.castShadow = true;
+      ruin.add(wallNorthBase, wallNorthMid, wallNorthTop);
+
+      // เสาไม้ค้ำยันหักที่มุมปากทางเข้ากำแพงพัง
+      const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.8, 5), darkWoodMat);
+      postL.position.set(-1.8, 0.9, -1.8);
+      postL.rotation.z = 0.15;
+      postL.castShadow = true;
+      ruin.add(postL);
+
+      // 4. กระจกเงาบานใหญ่ตั้งห้อยขาอิงกำแพงหลัง (Detailed Standing Mirror leaning on South wall)
+      const mirrorGroup = new THREE.Group();
+      mirrorGroup.position.set(-0.6, 0.15, 1.4); // ตั้งอยู่ตีนกำแพงหลัง
+      mirrorGroup.rotation.y = -Math.PI / 4; // หันทำมุมเฉียงรับสายตาตรงเข้าหาทางเดินกวาดมาหาผู้เล่นพอดีเป๊ะ
+
+      // กรอบกระจกไม้โค้งหนาหรูหราโบราณ
+      const mFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.6, 1.3), darkWoodMat);
+      mFrame.position.y = 1.3;
+      mFrame.castShadow = true;
+      mirrorGroup.add(mFrame);
+
+      // แผ่นกระจกเงาสว่างสะท้อน Phong
+      const mPane = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.3), new THREE.MeshPhongMaterial({ color: 0xe2e8f0, specular: 0xffffff, shininess: 95 }));
+      mPane.position.set(-0.1, 1.3, 0);
+      mPane.rotation.y = -Math.PI / 2;
+      mirrorGroup.add(mPane);
+
+      // ขารองขาตั้งกระจกไม้ประดับห้อยล่างขอบ
+      const mLegL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.12), darkWoodMat);
+      mLegL.position.set(0, 0.2, 0.55);
+      const mLegR = mLegL.clone();
+      mLegR.position.z = -0.55;
+      mirrorGroup.add(mLegL, mLegR);
+
+      ruin.add(mirrorGroup);
+
+      // 5. ผ้าปูขาวลู่ลงพื้นกระดานไม้สมจริง (Draped White Cloth pouring from Mirror)
+      const clothGroup = new THREE.Group();
+      clothGroup.position.set(-0.4, 0.15, 0.6);
+      
+      const clothTop = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.8), new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }));
+      clothTop.position.set(0.1, 0.12, -0.1);
+      clothTop.rotation.y = -0.4;
+      clothTop.rotation.x = 0.18;
+      
+      const clothTail = new THREE.Mesh(new THREE.DodecahedronGeometry(0.48, 1), new THREE.MeshLambertMaterial({ color: 0xe2e8f0, flatShading: true }));
+      clothTail.position.set(-0.4, 0.04, 0.15);
+      clothTail.scale.set(1.9, 0.15, 1.4);
+      clothGroup.add(clothTop, clothTail);
+      ruin.add(clothGroup);
+
+      // --- ชิ้นส่วนสถาปัตยกรรมเศษซากหักพังเพิ่มเติมให้สมจริงสะใจมากขึ้น (Rubble & Debris) ---
+      for (let s = 0; s < 10; s++) { // เพิ่มเศษหินถล่มขึ้นเป็น 10 ก้อน กระจัดกระจายสมจริงสะใจขึ้น
+        const dStone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + Math.random()*0.15, 0), brickMat);
+        dStone.position.set(
+          -1.8 + Math.random() * 3.6,
+          0.12,
+          -1.8 + Math.random() * 3.6
+        );
+        dStone.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
+        dStone.castShadow = true;
+        ruin.add(dStone);
+      }
+
+      // วางเสากองไฟที่มอดแล้วเรืองแสงสีส้มก้นซากบ้าน (Cozy Campfire Hearth inside)
+      const fireGroup = new THREE.Group();
+      fireGroup.position.set(0.2, 0.05, 0.2); // ขยับกองไฟให้มองเห็นเด่นชัดขึ้น
+      for (let s = 0; s < 5; s++) {
+        const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12, 0), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
+        const angle = (s / 5) * Math.PI * 2;
+        pebble.position.set(Math.cos(angle)*0.25, 0.05, Math.sin(angle)*0.25);
+        fireGroup.add(pebble);
+      }
+      const coal = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.16), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
+      coal.position.y = 0.06;
+      fireGroup.add(coal);
+      const fLight = new THREE.PointLight(0xf97316, 2.2, 8);
+      fLight.position.set(0, 0.2, 0);
+      fireGroup.add(fLight);
+      ruin.add(fireGroup);
 
       mapGroup.add(ruin);
       ROCK_OBSTACLES.push({ x: rx, z: rz, radius: 3.0 });
@@ -1750,9 +2006,18 @@ function createIslandMaps() {
         const absX = Math.abs(vx);
         let col = cSea;
 
-        // Color cliffs, path and grass
+        // Color cliffs, path and grass - ทำทางเดินเป็นทางแยกที่ยอดผาแรก (Z < -42)
         if (vy > 0.0) {
-          if (absX <= 2.2) {
+          let onPath = false;
+          if (vz >= -95 && vz <= -45) {
+            const distL = Math.abs(vx - (-2.8));
+            const distR = Math.abs(vx + 2.8);
+            onPath = (distL <= 1.5 || distR <= 1.5);
+          } else {
+            onPath = (absX <= 2.2);
+          }
+
+          if (onPath) {
             col = cPath; // Stone path
           } else if (absX <= 6.5) {
             col = cGrass;
@@ -1917,16 +2182,39 @@ function createIslandMaps() {
           if (sHeight > 0) {
             const slabGeo = new THREE.BoxGeometry(1.6, 0.08, 1.2);
             const slabMat = new THREE.MeshLambertMaterial({ color: 0x7a6f87, flatShading: true }); // แผ่นหินสีเทาสะพาน
-            const slab = new THREE.Mesh(slabGeo, slabMat);
             
-            // เพิ่มความคดเคี้ยวเล็กน้อยสไตล์แฮนด์เมดออร์แกนิก
-            const offset = Math.sin(sz * 1.5) * 0.25;
-            slab.position.set(offset, sHeight + 0.04, sz);
-            slab.rotation.y = Math.sin(sz) * 0.15;
-            slab.rotation.x = Math.cos(sz) * 0.03;
-            slab.castShadow = true;
-            slab.receiveShadow = true;
-            mapGroup.add(slab);
+            if (sz < -42) {
+              // ทำทางเดินเป็นทางแยกซ้ายและขวาตรงจุดเริ่มต้นของด่านที่ 4 ให้สมบูรณ์แบบ!
+              // แผ่นหินฝั่งซ้าย
+              const slabL = new THREE.Mesh(slabGeo, slabMat);
+              const offsetL = -2.8 + Math.sin(sz * 1.5) * 0.25;
+              slabL.position.set(offsetL, sHeight + 0.04, sz);
+              slabL.rotation.y = Math.sin(sz) * 0.15;
+              slabL.rotation.x = Math.cos(sz) * 0.03;
+              slabL.castShadow = true;
+              slabL.receiveShadow = true;
+              mapGroup.add(slabL);
+
+              // แผ่นหินฝั่งขวา
+              const slabR = new THREE.Mesh(slabGeo, slabMat);
+              const offsetR = 2.8 + Math.sin(sz * 1.5) * 0.25;
+              slabR.position.set(offsetR, sHeight + 0.04, sz);
+              slabR.rotation.y = Math.sin(sz) * 0.15;
+              slabR.rotation.x = Math.cos(sz) * 0.03;
+              slabR.castShadow = true;
+              slabR.receiveShadow = true;
+              mapGroup.add(slabR);
+            } else {
+              // ทางเดินเดี่ยวปกติในโซนถัดไป
+              const slab = new THREE.Mesh(slabGeo, slabMat);
+              const offset = Math.sin(sz * 1.5) * 0.25;
+              slab.position.set(offset, sHeight + 0.04, sz);
+              slab.rotation.y = Math.sin(sz) * 0.15;
+              slab.rotation.x = Math.cos(sz) * 0.03;
+              slab.castShadow = true;
+              slab.receiveShadow = true;
+              mapGroup.add(slab);
+            }
           }
         }
       }
@@ -2308,14 +2596,12 @@ function createIslandMaps() {
 
       return { root, leftArm, rightArm, leftLeg, rightLeg };
     }
-
-
   // ==========================================================================
   // PUBLIC API (added for the game integration)
   // ==========================================================================
   const MAP_ORDER = ['beach', 'forest', 'ruins', 'lighthouse']; // Chapter 1..4 = Map1..Map4
   const CONFIGS = { beach: MAP_CONFIG_BEACH, forest: MAP_CONFIG_FOREST, ruins: MAP_CONFIG_RUINS, lighthouse: MAP_CONFIG_LIGHTHOUSE };
-  const SKY = { beach: 0x8ec5fc, forest: 0x1a120b, ruins: 0x111622, lighthouse: 0x1e122b };
+  const SKY = { beach: 0x8ec5fc, forest: 0x150f1d, ruins: 0x111622, lighthouse: 0x1e122b };
   const Z_MIN = -88, Z_MAX = 86;
   let npc = null;
 
