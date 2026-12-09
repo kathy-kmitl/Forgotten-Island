@@ -99,3 +99,14 @@ body{position:fixed;inset:0}
 @media(max-width:800px){.npc-choice{padding:13px 20px}}
 .npc-choice:hover,.npc-choice:focus-visible,.npc-choice:active{background:linear-gradient(90deg,#ffd45e,#f6b830);color:#2a1d05}
 .modal-card .corner-close.big-close{width:auto;left:auto;right:14px;top:14px}
+
+/* v7: save-image modal (long-press the picture on phones) */
+.save-modal{position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:rgba(8,4,16,.88);padding:max(14px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+.save-modal.hidden{display:none}
+.save-card{display:flex;flex-direction:column;align-items:center;gap:12px;max-height:100%;max-width:100%}
+.save-card img{max-height:calc(100dvh - 170px);max-width:100%;width:auto;height:auto;border-radius:10px;box-shadow:0 10px 40px #000a;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;pointer-events:auto;touch-action:manipulation}
+.save-hint{margin:0;color:#e9dcf8;font-size:15px;text-align:center}
+.hint-mouse{display:inline}.hint-touch{display:none}
+.touch-device .hint-touch{display:inline}.touch-device .hint-mouse{display:none}
+.save-actions{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+.save-actions .primary-btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}

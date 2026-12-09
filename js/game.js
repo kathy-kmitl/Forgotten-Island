@@ -2355,13 +2355,13 @@ const chapterSpots=[
   {id:'beach_voice',poi:'hologram',label:'ร่างเรืองแสงริมโขดหิน',step:'เดินต่อไปที่โขดหินริมน้ำ ที่มีร่างเรืองแสงสีฟ้ายืนอยู่'},
   {id:'stranger',poi:'stranger',label:'ชายแปลกหน้าที่ปลายหาด',step:'เดินไปให้สุดปลายหาด เพื่อพบชายแปลกหน้า'}],
  [{id:'forest_path',poi:null,x:0,z:-52,r:7,label:'ทางแยกในป่า',step:'เดินเข้าไปในป่า แล้วหยุดตรงทางแยก'},
-  {id:'broken_doll',poi:'dead_tree',label:'ตุ๊กตาใต้ต้นไม้แห้ง',step:'เดินตามทางไปที่ต้นไม้แห้ง มีตุ๊กตาหมีวางอยู่ใต้โคนต้น'},
-  {id:'locked_cabin',poi:'cabin',label:'กระท่อมไม้ที่ล็อกอยู่',step:'เดินต่อไปที่กระท่อมไม้ริมทาง'},
+  {id:'broken_doll',poi:'dead_tree',dx:0,dz:-0.85,r:4.8,label:'ตุ๊กตาใต้ต้นไม้แห้ง',step:'เดินตามทางไปที่ต้นไม้แห้งสีทอง แล้วเข้าไปหาตุ๊กตาสีขาวที่นั่งพิงอยู่ตรงโคนต้น'},
+  {id:'locked_cabin',poi:'cabin',dx:0,dz:-5.2,r:4.8,label:'กระท่อมไม้ที่ล็อกอยู่',step:'เดินต่อไปที่หน้ากระท่อมไม้ริมทาง (ฝั่งที่หันเข้าหาทางเดิน)'},
   {id:'mirror',poi:'ruin',label:'กระจกในบ้านร้าง',step:'เดินไปให้สุดทาง ที่ซากบ้านหินและกระจกเงาบานใหญ่'}],
  [{id:'voice_recording',poi:'radio',label:'วิทยุเก่า',step:'ไปที่โต๊ะไม้ข้างซุ้มประตูโค้ง มีวิทยุเก่าตั้งอยู่'},
   {id:'door_beneath',poi:'temple',label:'โถงวิหารและพรม',step:'เดินขึ้นบันไดหิน เข้าไปในโถงวิหารที่มีพรมผืนใหญ่'},
   {id:'memory_child',poi:'bridge_figure',label:'เด็กที่ปลายสะพาน',step:'ข้ามสะพานไม้ไปจนสุดทาง เพื่อพบเด็กชายที่ปลายสะพาน'}],
- [{id:'lighthouse_keeper',poi:'lighthouse',label:'ประภาคาร',step:'เดินข้ามสะพานหิน ไปที่ประภาคารบนหน้าผา'},
+ [{id:'lighthouse_keeper',poi:'lighthouse',dx:2,dz:0,r:5.5,label:'ผู้เฝ้าประภาคาร',step:'เดินข้ามสะพานหิน ไปหาชายเสื้อลายดอกไม้สีแดงที่ยืนอยู่ข้างประภาคาร'},
   {id:'final_choice',poi:'treasure',label:'หีบสมบัติที่ปลายผา',step:'เดินต่อไปสุดปลายผา เพื่อไปที่หีบสมบัติ'}]
 ];
 function buildPlayer(){
@@ -2379,7 +2379,7 @@ function buildWorld(ch){
  curMap=Maps.load(chapterMapIds[ch-1]);
  chapterSpots[ch-1].forEach(sp=>{
   const poi=sp.poi?curMap.pois.find(p=>p.id===sp.poi):null;
-  const x=poi?poi.x:sp.x,z=poi?poi.z:sp.z,r=poi?poi.radius:(sp.r||7);
+  const x=(poi?poi.x:sp.x)+(sp.dx||0),z=(poi?poi.z:sp.z)+(sp.dz||0),r=sp.r||(poi?poi.radius:7);
   addInteractable(sp,x,z,r,scenarios.findIndex(s=>s.id===sp.id));
  });
 }
@@ -2391,8 +2391,8 @@ function placeAtStart(){placePlayer(curMap.start.x,curMap.start.z);yaw=Math.PI;p
 function addInteractable(sp,x,z,radius,index){
  const g=new THREE.Group();g.position.set(x,curMap.heightAt(x,z),z);const color=0xffd166;
  const halo=new THREE.Mesh(new THREE.TorusGeometry(1.5,.08,8,40),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.85}));halo.rotation.x=Math.PI/2;halo.position.y=.2;g.add(halo);
- const beam=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,4.2,6),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.35,depthWrite:false}));beam.position.y=2.3;g.add(beam);
- const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.5),new THREE.MeshBasicMaterial({color}));orb.position.y=4.6;g.add(orb);
+ const beam=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,4.6,8),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.5,depthWrite:false}));beam.position.y=2.3;g.add(beam);
+ const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.62),new THREE.MeshBasicMaterial({color}));orb.position.y=4.6;g.add(orb);
  g.userData={id:sp.id,label:sp.label,index,halo,orb,radius};g.visible=!state.discovered.includes(sp.id);world.add(g);interactables.push(g);
 }
 /* ---------- chase camera ---------- */
@@ -2551,7 +2551,7 @@ function setup(){
  $('resume-btn').onclick=()=>{$('pause-panel').classList.add('hidden');mode='playing'};
  $('save-exit-btn').onclick=()=>{state.position={x:player.position.x,z:player.position.z};state.posChapter=state.chapter;save();mode='menu';$('pause-panel').classList.add('hidden');showScreen('menu-screen');playMenuAudio()};
  $('restart-btn').onclick=()=>{localStorage.removeItem(SAVE_KEY);location.reload()};
- $('share-btn').onclick=shareResult;$('download-btn').onclick=downloadResult;
+ $('share-btn').onclick=shareResult;$('download-btn').onclick=downloadResult;$('save-close').onclick=()=>$('save-modal').classList.add('hidden');$('save-modal').addEventListener('click',e=>{if(e.target===$('save-modal'))$('save-modal').classList.add('hidden')});
  $('credit-btn').onclick=()=>{showScreen('credit-screen');playMenuAudio()};
  $('credit-back').onclick=()=>{showScreen('result-screen');playMenuAudio()};
  $('play-again').onclick=()=>{localStorage.removeItem(SAVE_KEY);location.reload()};
@@ -2568,10 +2568,17 @@ function setup(){
 function escapeText(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function setupControls(){
  window.addEventListener('keydown',e=>{keys[e.code]=true;if(mode==='dialogue'){const ix={Digit1:0,Digit2:1,Digit3:2,Digit4:3,KeyA:0,KeyB:1,KeyC:2,KeyD:3}[e.code];if(ix!==undefined){const b=document.querySelectorAll('.npc-choice')[ix];if(b)b.click()}}if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyE'||e.code==='Enter'){if(mode==='playing'&&nearest)openDialog(nearest)}if(e.code==='Escape'&&mode==='playing'){$('pause-btn').click()}});
- window.addEventListener('keyup',e=>keys[e.code]=false);window.addEventListener('blur',()=>{keys={};move={x:0,z:0}});
+ window.addEventListener('keyup',e=>{keys[e.code]=false;if(e.key)keys[e.key]=false});
+ const clearKeys=()=>{keys={};move={x:0,z:0};drag=null};
+ window.addEventListener('blur',clearKeys);document.addEventListener('visibilitychange',clearKeys);
+ /* right-click opens the browser context menu, which steals focus and swallows the keyup of a held key (W kept walking) */
+ window.addEventListener('contextmenu',e=>{if(mode==='playing'||mode==='dialogue'||mode==='paused'){e.preventDefault();clearKeysIfMenu()}});
+ const clearKeysIfMenu=()=>{drag=null};
+ window.addEventListener('mouseup',e=>{if(e.button===2)drag=null});
  const canvas=$('game-canvas');canvas.addEventListener('pointerdown',e=>{if(mode!=='playing')return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};canvas.setPointerCapture(e.pointerId)});
- canvas.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(e.clientX-(drag.sx??e.clientX),e.clientY-(drag.sy??e.clientY))>5)drag.moved=true;yaw-=dx*.005;pitch=THREE.MathUtils.clamp(pitch+dy*.003,-.1,.9);drag.x=e.clientX;drag.y=e.clientY});
+ canvas.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(e.pointerType==='mouse'&&e.buttons===0){drag=null;return}let dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(e.clientX-(drag.sx??e.clientX),e.clientY-(drag.sy??e.clientY))>5)drag.moved=true;yaw-=dx*.005;pitch=THREE.MathUtils.clamp(pitch+dy*.003,-.1,.9);drag.x=e.clientX;drag.y=e.clientY});
  canvas.addEventListener('wheel',e=>{if(mode!=='playing')return;e.preventDefault();CAM.dist=THREE.MathUtils.clamp(CAM.dist+e.deltaY*.006,5,15)},{passive:false});
+ canvas.addEventListener('pointercancel',()=>{drag=null});canvas.addEventListener('lostpointercapture',()=>{drag=null});
  canvas.addEventListener('pointerup',e=>{if(drag&&drag.id===e.pointerId&&!drag.moved&&e.pointerType!=='mouse'&&nearest)openDialog(nearest);drag=null});
  const joy=$('joystick'),knob=$('joystick-knob');let jid=null,center={x:0,y:0};
  joy.addEventListener('pointerdown',e=>{jid=e.pointerId;let r=joy.getBoundingClientRect();center={x:r.left+r.width/2,y:r.top+r.height/2};joy.setPointerCapture(e.pointerId);e.preventDefault()});
@@ -2584,7 +2591,64 @@ function shareResult(){
  if(navigator.share)navigator.share({title:'Forgotten Island',text,url:url.href}).catch(()=>{});
  else if(navigator.clipboard)navigator.clipboard.writeText(url.href).then(()=>toast('คัดลอกลิงก์ผลลัพธ์แล้ว'));
 }
-function downloadResult(){
- const img=$('result-art');let c=document.createElement('canvas');c.width=1200;c.height=675;let ctx=c.getContext('2d');let image=new Image();image.onload=()=>{ctx.drawImage(image,0,0,1200,675);ctx.fillStyle='rgba(15,9,28,.72)';ctx.fillRect(0,470,1200,205);ctx.fillStyle='#fff';ctx.font='bold 54px Georgia';ctx.fillText($('result-title').textContent,70,550);ctx.font='28px sans-serif';ctx.fillText($('result-thai').textContent,70,600);ctx.font='18px sans-serif';ctx.fillText('Kittiya Asaisart  ·  Thanathon Prayoonpranich',70,645);let a=document.createElement('a');a.download='forgotten-island-result.png';a.href=c.toDataURL('image/png');a.click()};image.src=img.src;
+/* ---------- result card: one portrait image (1080x1920) with the full result text, for phones and desktops alike ---------- */
+function wrapText(ctx,text,maxW){
+ const seg=(typeof Intl!=='undefined'&&Intl.Segmenter)?[...new Intl.Segmenter('th',{granularity:'word'}).segment(text)].map(x=>x.segment):Array.from(text);
+ const lines=[];let cur='';
+ seg.forEach(w=>{const t=cur+w;if(ctx.measureText(t).width>maxW&&cur.trim()){lines.push(cur.trim());cur=w.trimStart()}else cur=t});
+ if(cur.trim())lines.push(cur.trim());return lines;
+}
+function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
+function loadImg(src){return new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=src})}
+async function buildResultCanvas(){
+ const ART_SHIFT=300,W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const ctx=c.getContext('2d');
+ const SERIF='"Cormorant Garamond",Georgia,serif',SANS='Kanit,"Noto Sans Thai",Tahoma,sans-serif';
+ try{await Promise.all(['700 80px "Cormorant Garamond"','600 40px Kanit','400 30px Kanit','300 30px Kanit'].map(f=>document.fonts.load(f,'Aก')));}catch(e){}
+ const art=$('result-art'),img=await loadImg(art.dataset.portrait||art.src);
+ ctx.fillStyle='#130d20';ctx.fillRect(0,0,W,H);
+ if(img){const k=Math.max(W/img.width,H/img.height),w=img.width*k,h=img.height*k;ctx.drawImage(img,(W-w)/2,(H-h)/2-ART_SHIFT,w,h)}
+ const eyebrow='FORGOTTEN ISLAND · PERSONALITY RESULT',title=$('result-title').textContent,thai=$('result-thai').textContent,desc=$('result-description').textContent,quote=$('result-quote').textContent;
+ const traitList=[...$('result-traits').querySelectorAll('span')].map(x=>x.textContent);
+ const MX=96,TW=W-MX*2;
+ /* measure the block first, so it can be anchored to the bottom and the gradient fits it */
+ ctx.font=`700 84px ${SERIF}`;const tLines=wrapText(ctx,title,TW);
+ ctx.font=`300 31px ${SANS}`;const dLines=wrapText(ctx,desc,TW);
+ ctx.font=`italic 400 33px ${SANS}`;const qLines=wrapText(ctx,quote,TW-40);
+ const LH_T=88,LH_D=52,LH_Q=52;
+ let h=34+30 /*eyebrow*/ +tLines.length*LH_T+14+56 /*thai*/ +34+dLines.length*LH_D+34+qLines.length*LH_Q+(traitList.length?60+70:0)+60+26;
+ const bottom=H-96,top=bottom-h;
+ const g=ctx.createLinearGradient(0,top-300,0,H);g.addColorStop(0,'rgba(14,8,26,0)');g.addColorStop(.42,'rgba(14,8,26,.78)');g.addColorStop(1,'rgba(14,8,26,.95)');
+ ctx.fillStyle=g;ctx.fillRect(0,top-300,W,H-top+300);
+ const gt=ctx.createLinearGradient(0,0,0,260);gt.addColorStop(0,'rgba(14,8,26,.55)');gt.addColorStop(1,'rgba(14,8,26,0)');ctx.fillStyle=gt;ctx.fillRect(0,0,W,260);
+ ctx.textAlign='center';ctx.textBaseline='alphabetic';const cx=W/2;let y=top;
+ ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=14;
+ ctx.fillStyle='#d2bce8';ctx.font=`500 24px ${SANS}`;if('letterSpacing' in ctx)ctx.letterSpacing='5px';y+=34;ctx.fillText(eyebrow,cx,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';y+=30;
+ ctx.fillStyle='#fff';ctx.font=`700 84px ${SERIF}`;tLines.forEach(l=>{y+=LH_T;ctx.fillText(l,cx,y-16)});
+ ctx.fillStyle='#ecdcff';ctx.font=`500 46px ${SANS}`;y+=14+44;ctx.fillText(thai,cx,y);y+=34;
+ ctx.fillStyle='#f1ecf8';ctx.font=`300 31px ${SANS}`;dLines.forEach(l=>{y+=LH_D;ctx.fillText(l,cx,y-15)});y+=34;
+ ctx.fillStyle='#ffd98f';ctx.font=`italic 400 33px ${SANS}`;qLines.forEach(l=>{y+=LH_Q;ctx.fillText(l,cx,y-14)});
+ ctx.shadowBlur=0;
+ if(traitList.length){
+  y+=60;ctx.fillStyle='#bba7d4';ctx.font=`500 21px ${SANS}`;if('letterSpacing' in ctx)ctx.letterSpacing='4px';ctx.fillText('YOUR STRONGEST TRAITS',cx,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
+  ctx.font=`500 30px ${SANS}`;const pw=traitList.map(t=>ctx.measureText(t).width+56),gap=18,tot=pw.reduce((a,b)=>a+b,0)+gap*(pw.length-1);let x=cx-tot/2;y+=24;
+  traitList.forEach((t,i)=>{roundRect(ctx,x,y,pw[i],58,6);ctx.fillStyle='rgba(60,36,88,.62)';ctx.fill();ctx.strokeStyle='rgba(210,188,232,.7)';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(t,x+pw[i]/2,y+39);x+=pw[i]+gap});
+  y+=58;
+ }
+ /* credit: small and faint */
+ ctx.fillStyle='rgba(255,255,255,.38)';ctx.font=`300 21px ${SANS}`;ctx.fillText('Kittiya Asaisart  ·  Thanathon Prayoonpranich',cx,bottom);
+ return c;
+}
+let saveUrl=null;
+async function downloadResult(){
+ const btn=$('download-btn'),old=btn.textContent;btn.disabled=true;btn.textContent='กำลังสร้างภาพ…';
+ try{
+  const c=await buildResultCanvas();
+  const blob=await new Promise(res=>{try{c.toBlob(res,'image/jpeg',.93)}catch(e){res(null)}});
+  if(saveUrl&&saveUrl.startsWith('blob:'))URL.revokeObjectURL(saveUrl);
+  saveUrl=blob?URL.createObjectURL(blob):c.toDataURL('image/jpeg',.93);
+  $('save-img').src=saveUrl;const a=$('save-link');a.href=saveUrl;a.download='forgotten-island-result.jpg';
+  $('save-modal').classList.remove('hidden');
+ }catch(e){toast('สร้างภาพไม่สำเร็จ ลองใหม่อีกครั้ง')}
+ btn.disabled=false;btn.textContent=old;
 }
 window.addEventListener('DOMContentLoaded',setup);
