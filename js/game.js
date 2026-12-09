@@ -2596,7 +2596,7 @@ function setupControls(){
  const release=e=>{if(e&&e.pointerId!==jid)return;jid=null;move={x:0,z:0};knob.style.transform='translate(0,0)'};joy.addEventListener('pointerup',release);joy.addEventListener('pointercancel',release);
 }
 function shareResult(){
- const ending=state.ending;let url=new URL(location.href);url.search='';url.searchParams.set('ending',ending);
+ const ending=state.ending;const url=new URL('share/'+ending+'.html',location.href);/* static page with per-ending thumbnail, redirects to ?ending= */
  const text=`ฉันได้ผลลัพธ์ ${$('result-title').textContent} จาก Forgotten Island ลองค้นหาตัวตนของคุณดู`;
  if(navigator.share)navigator.share({title:'Forgotten Island',text,url:url.href}).catch(()=>{});
  else if(navigator.clipboard)navigator.clipboard.writeText(url.href).then(()=>toast('คัดลอกลิงก์ผลลัพธ์แล้ว'));
