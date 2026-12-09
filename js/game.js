@@ -2610,55 +2610,15 @@ function wrapText(ctx,text,maxW){
 }
 function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function loadImg(src){return new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=src})}
-async function buildResultCanvas(){
- const ART_SHIFT=300,W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const ctx=c.getContext('2d');
- const SERIF='"Cormorant Garamond",Georgia,serif',SANS='Kanit,"Noto Sans Thai",Tahoma,sans-serif';
- try{await Promise.all(['700 80px "Cormorant Garamond"','600 40px Kanit','400 30px Kanit','300 30px Kanit'].map(f=>document.fonts.load(f,'Aก')));}catch(e){}
- const art=$('result-art'),img=await loadImg(art.dataset.portrait||art.src);
- ctx.fillStyle='#130d20';ctx.fillRect(0,0,W,H);
- if(img){const k=Math.max(W/img.width,H/img.height),w=img.width*k,h=img.height*k;ctx.drawImage(img,(W-w)/2,(H-h)/2-ART_SHIFT,w,h)}
- const eyebrow='FORGOTTEN ISLAND',title=$('result-title').textContent,thai=$('result-thai').textContent,desc=$('result-description').textContent,quote=$('result-quote').textContent;
- const traitList=[...$('result-traits').querySelectorAll('span')].map(x=>x.textContent);
- const MX=96,TW=W-MX*2;
- /* measure the block first, so it can be anchored to the bottom and the gradient fits it */
- ctx.font=`700 84px ${SERIF}`;const tLines=wrapText(ctx,title,TW);
- ctx.font=`300 31px ${SANS}`;const dLines=wrapText(ctx,desc,TW);
- ctx.font=`italic 400 33px ${SANS}`;const qLines=wrapText(ctx,quote,TW-40);
- const LH_T=88,LH_D=52,LH_Q=52;
- let h=34+30 /*eyebrow*/ +tLines.length*LH_T+14+56 /*thai*/ +34+dLines.length*LH_D+34+qLines.length*LH_Q+(traitList.length?60+70:0)+60+26;
- const bottom=H-96,top=bottom-h;
- const g=ctx.createLinearGradient(0,top-300,0,H);g.addColorStop(0,'rgba(14,8,26,0)');g.addColorStop(.42,'rgba(14,8,26,.78)');g.addColorStop(1,'rgba(14,8,26,.95)');
- ctx.fillStyle=g;ctx.fillRect(0,top-300,W,H-top+300);
- const gt=ctx.createLinearGradient(0,0,0,260);gt.addColorStop(0,'rgba(14,8,26,.55)');gt.addColorStop(1,'rgba(14,8,26,0)');ctx.fillStyle=gt;ctx.fillRect(0,0,W,260);
- ctx.textAlign='center';ctx.textBaseline='alphabetic';const cx=W/2;let y=top;
- ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=14;
- ctx.fillStyle='#d2bce8';ctx.font=`500 24px ${SANS}`;if('letterSpacing' in ctx)ctx.letterSpacing='5px';y+=34;ctx.textAlign="center";ctx.fillText(eyebrow,cx,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';y+=30;
- ctx.fillStyle='#fff';ctx.font=`700 84px ${SERIF}`;tLines.forEach(l=>{y+=LH_T;ctx.textAlign="center";ctx.fillText(l,cx,y-16)});
- ctx.fillStyle='#ecdcff';ctx.font=`500 46px ${SANS}`;y+=14+44;ctx.textAlign="center";ctx.fillText(thai,cx,y);y+=34;
- ctx.fillStyle='#f1ecf8';ctx.font=`300 31px ${SANS}`;dLines.forEach(l=>{y+=LH_D;ctx.textAlign="center";ctx.fillText(l,cx,y-15)});y+=34;
- ctx.fillStyle='#ffd98f';ctx.font=`italic 400 33px ${SANS}`;qLines.forEach(l=>{y+=LH_Q;ctx.textAlign="center";ctx.fillText(l,cx,y-14)});
- ctx.shadowBlur=0;
- if(traitList.length){
-  y+=60;ctx.fillStyle='#bba7d4';ctx.font=`500 21px ${SANS}`;if('letterSpacing' in ctx)ctx.letterSpacing='4px';ctx.textAlign="center";ctx.fillText('YOUR STRONGEST TRAITS',cx,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
-  ctx.font=`500 30px ${SANS}`;const pw=traitList.map(t=>ctx.measureText(t).width+56),gap=18,tot=pw.reduce((a,b)=>a+b,0)+gap*(pw.length-1);let x=cx-tot/2;y+=24;
-  traitList.forEach((t,i)=>{roundRect(ctx,x,y,pw[i],58,6);ctx.fillStyle='rgba(60,36,88,.62)';ctx.fill();ctx.strokeStyle='rgba(210,188,232,.7)';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.textAlign="center";ctx.fillText(t,x+pw[i]/2,y+39);x+=pw[i]+gap});
-  y+=58;
- }
- /* credit: small and faint */
- ctx.fillStyle='rgba(255,255,255,.38)';ctx.font=`300 21px ${SANS}`;ctx.textAlign="center";ctx.fillText('Kittiya A.  •  Thanathon P.',cx,bottom);
- return c;
-}
-let saveUrl=null;
-async function downloadResult(){
- const btn=$('download-btn'),old=btn.textContent;btn.disabled=true;btn.textContent='กำลังสร้างภาพ…';
- try{
-  const c=await buildResultCanvas();
-  const blob=await new Promise(res=>{try{c.toBlob(res,'image/jpeg',.93)}catch(e){res(null)}});
-  if(saveUrl&&saveUrl.startsWith('blob:'))URL.revokeObjectURL(saveUrl);
-  saveUrl=blob?URL.createObjectURL(blob):c.toDataURL('image/jpeg',.93);
-  $('save-img').src=saveUrl;const a=$('save-link');a.href=saveUrl;a.download='forgotten-island-result.jpg';
-  $('save-modal').classList.remove('hidden');
- }catch(e){toast('สร้างภาพไม่สำเร็จ ลองใหม่อีกครั้ง')}
- btn.disabled=false;btn.textContent=old;
+/* ---------- result card: pre-made portrait images (1080x1920) in /result, one per ending ---------- */
+const RESULT_IMAGES={keeper:'result/result-1-keeper.png',truth:'result/result-2-truth.png',voyager:'result/result-3-voyager.png',shadow:'result/result-4-shadow.png',guardian:'result/result-5-guardian.png',wanderer:'result/result-6-wanderer.png',awakener:'result/result-7-awakener.png'};
+function downloadResult(){
+ const id=state.ending,src=RESULT_IMAGES[id];
+ if(!src){toast('ไม่พบภาพผลลัพธ์');return}
+ const img=$('save-img');
+ img.onerror=()=>{$('save-modal').classList.add('hidden');toast('โหลดภาพไม่สำเร็จ ลองใหม่อีกครั้ง')};
+ img.src=src;
+ const a=$('save-link');a.href=src;a.download='forgotten-island-'+id+'.png';
+ $('save-modal').classList.remove('hidden');
 }
 window.addEventListener('DOMContentLoaded',setup);
