@@ -2492,14 +2492,24 @@ function transitionChapter(next){
  $('chapter-name').textContent=`CHAPTER 0${next} · ${chapterNames[next-1].toUpperCase()}`;save();
 }
 function endingFor(){
- const s=state.scores;
- if(s.empathy+s.care>=s.independence+3&&(s.trust+s.empathy)>=s.curiosity)return endings[0];
- if(s.curiosity+s.rationality>=s.empathy+s.care+2)return endings[1];
- if(s.independence>=s.empathy+2&&s.courage>=s.trust)return endings[2];
- if(s.trust+s.care+s.empathy>=s.independence+3)return endings[4];
- if(s.rationality+s.independence>=s.empathy+s.trust+2)return endings[5];
- if((s.courage+s.curiosity>=s.trust+2)&&state.flags.includes('broke_mirror'))return endings[3];
- let ranked=Object.entries(s).sort((a,b)=>b[1]-a[1]);if(ranked[0][0]==='curiosity')return endings[1];if(ranked[0][0]==='empathy'||ranked[0][0]==='care')return endings[0];if(ranked[0][0]==='independence')return endings[2];return endings[6]
+ /* Balanced scoring: each ending has a trait-affinity score, normalised (z-score from simulated random play)
+    so no single ending dominates. Tuned so random play lands roughly 12-18% on each of the 7 endings. */
+ const s=state.scores,g=k=>s[k]||0;
+ const AFF={
+  keeper:  g('empathy')+g('care')+.3*g('trust'),
+  truth:   g('curiosity')+.6*g('rationality')+g('honesty'),
+  voyager: g('independence')+.8*g('courage'),
+  shadow:  .6*g('independence')+.5*g('rationality')-.5*g('empathy')-.5*g('trust')+(state.flags.includes('broke_mirror')?1.5:0),
+  guardian:g('trust')+g('care')+.4*g('courage')+.4*g('empathy'),
+  wanderer:g('rationality')+.4*g('independence')-.5*g('curiosity')
+ };
+ const six=['empathy','curiosity','courage','trust','independence','rationality'].map(g),mean6=six.reduce((a,b)=>a+b,0)/6;
+ AFF.awakener=-Math.sqrt(six.reduce((a,b)=>a+(b-mean6)**2,0)/6);
+ const NORM={keeper:[6.54,2.57,0],truth:[10.25,3.0,-.2],voyager:[11.36,3.16,-.1],shadow:[3.06,3.24,.1],guardian:[8.74,2.33,0],wanderer:[4.32,2.7,0],awakener:[-2.36,.82,-.2]};
+ const order=['keeper','truth','voyager','shadow','guardian','wanderer','awakener'];
+ let best=order[0],bv=-Infinity;
+ order.forEach(id=>{const [m,sd,bias]=NORM[id],z=(AFF[id]-m)/sd+bias;if(z>bv){bv=z;best=id}});
+ return endings.find(e=>e.id===best);
 }
 function finishGame(){
  state.completed=true;let ending=endingFor();state.ending=ending.id;save();mode='ending';$('result-title').textContent=ending.name;$('result-thai').textContent=ending.thai;$('result-description').textContent=ending.desc;$('result-quote').textContent=`“${ending.quote}”`;
@@ -2607,7 +2617,7 @@ async function buildResultCanvas(){
  const art=$('result-art'),img=await loadImg(art.dataset.portrait||art.src);
  ctx.fillStyle='#130d20';ctx.fillRect(0,0,W,H);
  if(img){const k=Math.max(W/img.width,H/img.height),w=img.width*k,h=img.height*k;ctx.drawImage(img,(W-w)/2,(H-h)/2-ART_SHIFT,w,h)}
- const eyebrow='FORGOTTEN ISLAND · PERSONALITY RESULT',title=$('result-title').textContent,thai=$('result-thai').textContent,desc=$('result-description').textContent,quote=$('result-quote').textContent;
+ const eyebrow='FORGOTTEN ISLAND',title=$('result-title').textContent,thai=$('result-thai').textContent,desc=$('result-description').textContent,quote=$('result-quote').textContent;
  const traitList=[...$('result-traits').querySelectorAll('span')].map(x=>x.textContent);
  const MX=96,TW=W-MX*2;
  /* measure the block first, so it can be anchored to the bottom and the gradient fits it */
@@ -2622,20 +2632,20 @@ async function buildResultCanvas(){
  const gt=ctx.createLinearGradient(0,0,0,260);gt.addColorStop(0,'rgba(14,8,26,.55)');gt.addColorStop(1,'rgba(14,8,26,0)');ctx.fillStyle=gt;ctx.fillRect(0,0,W,260);
  ctx.textAlign='center';ctx.textBaseline='alphabetic';const cx=W/2;let y=top;
  ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=14;
- ctx.fillStyle='#d2bce8';ctx.font=`500 24px ${SANS}`;if('letterSpacing' in ctx)ctx.letterSpacing='5px';y+=34;ctx.fillText(eyebrow,cx,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';y+=30;
- ctx.fillStyle='#fff';ctx.font=`700 84px ${SERIF}`;tLines.forEach(l=>{y+=LH_T;ctx.fillText(l,cx,y-16)});
- ctx.fillStyle='#ecdcff';ctx.font=`500 46px ${SANS}`;y+=14+44;ctx.fillText(thai,cx,y);y+=34;
- ctx.fillStyle='#f1ecf8';ctx.font=`300 31px ${SANS}`;dLines.forEach(l=>{y+=LH_D;ctx.fillText(l,cx,y-15)});y+=34;
- ctx.fillStyle='#ffd98f';ctx.font=`italic 400 33px ${SANS}`;qLines.forEach(l=>{y+=LH_Q;ctx.fillText(l,cx,y-14)});
+ ctx.fillStyle='#d2bce8';ctx.font=`500 24px ${SANS}`;if('letterSpacing' in ctx)ctx.letterSpacing='5px';y+=34;ctx.textAlign="center";ctx.fillText(eyebrow,cx,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';y+=30;
+ ctx.fillStyle='#fff';ctx.font=`700 84px ${SERIF}`;tLines.forEach(l=>{y+=LH_T;ctx.textAlign="center";ctx.fillText(l,cx,y-16)});
+ ctx.fillStyle='#ecdcff';ctx.font=`500 46px ${SANS}`;y+=14+44;ctx.textAlign="center";ctx.fillText(thai,cx,y);y+=34;
+ ctx.fillStyle='#f1ecf8';ctx.font=`300 31px ${SANS}`;dLines.forEach(l=>{y+=LH_D;ctx.textAlign="center";ctx.fillText(l,cx,y-15)});y+=34;
+ ctx.fillStyle='#ffd98f';ctx.font=`italic 400 33px ${SANS}`;qLines.forEach(l=>{y+=LH_Q;ctx.textAlign="center";ctx.fillText(l,cx,y-14)});
  ctx.shadowBlur=0;
  if(traitList.length){
-  y+=60;ctx.fillStyle='#bba7d4';ctx.font=`500 21px ${SANS}`;if('letterSpacing' in ctx)ctx.letterSpacing='4px';ctx.fillText('YOUR STRONGEST TRAITS',cx,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
+  y+=60;ctx.fillStyle='#bba7d4';ctx.font=`500 21px ${SANS}`;if('letterSpacing' in ctx)ctx.letterSpacing='4px';ctx.textAlign="center";ctx.fillText('YOUR STRONGEST TRAITS',cx,y);if('letterSpacing' in ctx)ctx.letterSpacing='0px';
   ctx.font=`500 30px ${SANS}`;const pw=traitList.map(t=>ctx.measureText(t).width+56),gap=18,tot=pw.reduce((a,b)=>a+b,0)+gap*(pw.length-1);let x=cx-tot/2;y+=24;
-  traitList.forEach((t,i)=>{roundRect(ctx,x,y,pw[i],58,6);ctx.fillStyle='rgba(60,36,88,.62)';ctx.fill();ctx.strokeStyle='rgba(210,188,232,.7)';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(t,x+pw[i]/2,y+39);x+=pw[i]+gap});
+  traitList.forEach((t,i)=>{roundRect(ctx,x,y,pw[i],58,6);ctx.fillStyle='rgba(60,36,88,.62)';ctx.fill();ctx.strokeStyle='rgba(210,188,232,.7)';ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.textAlign="center";ctx.fillText(t,x+pw[i]/2,y+39);x+=pw[i]+gap});
   y+=58;
  }
  /* credit: small and faint */
- ctx.fillStyle='rgba(255,255,255,.38)';ctx.font=`300 21px ${SANS}`;ctx.fillText('Kittiya Asaisart  ·  Thanathon Prayoonpranich',cx,bottom);
+ ctx.fillStyle='rgba(255,255,255,.38)';ctx.font=`300 21px ${SANS}`;ctx.textAlign="center";ctx.fillText('Kittiya A.  •  Thanathon P.',cx,bottom);
  return c;
 }
 let saveUrl=null;
