@@ -10,6 +10,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script defer src="js/maps.js"></script>
 <script defer src="js/game.js"></script>
 </head>
 <body>
@@ -23,25 +24,30 @@
   <p class="thai-title">เกาะแห่งความทรงจำ</p>
   <p class="tagline">ทุกการเลือกทิ้งร่องรอย<br>ทุกความทรงจำเผยตัวตนที่ซ่อนอยู่</p>
   <div class="menu-actions">
-   <button id="start-btn" class="primary-btn">เริ่มการเดินทาง <span>↗</span></button>
+   <button id="start-btn" type="button" class="primary-btn">เริ่มการเดินทาง</button>
    <button id="continue-btn" class="text-btn" hidden>เดินทางต่อจากจุดที่บันทึกไว้</button>
   </div>
+  <div id="sound-hint" class="sound-hint hidden" aria-live="polite">♪ แตะหรือกดที่ใดก็ได้เพื่อเปิดเพลง</div>
   <div class="menu-bottom"><span>AN ISLAND THAT REMEMBERS</span><span>SCROLLS OF THE SELF · 2026</span></div>
  </div>
 </section>
 
 <section id="character-screen" class="screen character-screen hidden">
- <div class="select-bg"></div><div class="select-wrap">
-  <div class="eyebrow">BEFORE THE JOURNEY BEGINS</div><h2>เลือกตัวตนของคุณ</h2><p class="subcopy">เลือกผู้เดินทางที่คุณต้องการให้เป็นตัวแทนของคุณบนเกาะแห่งนี้</p>
-  <div class="character-options">
-   <button class="character-card selected" data-character="female">
-    <div class="character-image female-preview"></div><strong>THE WOMAN</strong><span>ผู้เดินทางหญิง</span>
-   </button>
-   <button class="character-card" data-character="male">
-    <div class="character-image male-preview"></div><strong>THE MAN</strong><span>ผู้เดินทางชาย</span>
-   </button>
+ <div class="select-bg"></div><div class="select-shade"></div>
+ <div class="select-stage" aria-hidden="true">
+  <img id="figure-female" class="select-figure active" src="characterselect/femaleselect.png" alt="">
+  <img id="figure-male" class="select-figure" src="characterselect/maleselect.png" alt="">
+ </div>
+ <div class="select-wrap">
+  <div class="select-copy"><div class="eyebrow">BEFORE THE JOURNEY BEGINS</div><h2>เลือกตัวตนของคุณ</h2><p class="subcopy">เลือกผู้เดินทางที่คุณต้องการให้เป็นตัวแทนของคุณบนเกาะแห่งนี้</p></div>
+  <div class="select-controls">
+  <div class="character-options" role="group" aria-label="เลือกตัวละคร">
+   <button type="button" class="character-card selected" data-character="female" aria-pressed="true"><strong>THE WOMAN</strong><span>ผู้เดินทางหญิง</span></button>
+   <button type="button" class="character-card" data-character="male" aria-pressed="false"><strong>THE MAN</strong><span>ผู้เดินทางชาย</span></button>
   </div>
-  <button id="character-confirm" class="primary-btn">ยืนยันตัวละครและเริ่มเกม <span>↗</span></button>
+  <button id="character-confirm" type="button" class="primary-btn">ยืนยันตัวละครและเริ่มเกม</button>
+  <p id="select-error" class="select-error hidden" role="alert"></p>
+  </div>
  </div>
 </section>
 
@@ -52,7 +58,7 @@
    <div><small>FORGOTTEN ISLAND</small><strong id="chapter-name">CHAPTER 01 · THE SHORE</strong></div>
    <div class="hud-actions"><button id="journal-btn" class="hud-icon" aria-label="บันทึก">▤</button><button id="pause-btn" class="hud-icon" aria-label="หยุดเกม">Ⅱ</button></div>
   </header>
-  <div class="objective"><span class="pulse"></span><span>สำรวจเกาะและค้นหาความทรงจำที่ถูกทิ้งไว้</span></div>
+  <div class="objective"><span id="obj-arrow" class="obj-arrow" aria-hidden="true">▲</span><div class="obj-body"><small id="obj-step">ขั้นที่ 1</small><strong id="obj-text">สำรวจเกาะและค้นหาความทรงจำ</strong><em id="obj-dist"></em></div></div>
   <div id="interact-hint" class="interact-hint hidden">E / แตะ เพื่อสำรวจ</div>
   <div id="chapter-toast" class="chapter-toast hidden"></div>
   <div id="toast" class="toast hidden"></div>
@@ -62,12 +68,15 @@
   </div>
  </div>
  <div id="dialog-overlay" class="dialog-overlay hidden">
-  <div id="dialog-bg" class="dialog-card">
-   <div class="dialog-content">
-    <div id="dialog-kicker" class="eyebrow">MEMORY 01 / 12</div>
-    <h2 id="dialog-title">เสียงจากอีกฝั่ง</h2><p id="dialog-text"></p>
-    <div id="dialog-choices" class="choice-list"></div>
-    <button id="dialog-close" class="dialog-close">ปิดหน้าต่าง</button>
+  <div id="dialog-bg" class="npc-dialog">
+   <div class="npc-shade"></div>
+   <img id="dialog-npc" class="npc-portrait" alt="">
+   <div class="npc-ui">
+    <div id="dialog-choices" class="npc-choices"></div>
+    <div id="dialog-kicker" class="eyebrow npc-kicker">MEMORY 01 / 12</div>
+    <h2 id="dialog-title" class="npc-name">เสียงจากอีกฝั่ง</h2>
+    <p id="dialog-text" class="npc-text"></p>
+    <button id="dialog-close" type="button" class="dialog-close">ปิดหน้าต่าง</button>
    </div>
   </div>
  </div>
@@ -82,8 +91,9 @@
 </section>
 
 <section id="result-screen" class="screen result-screen hidden">
+ <div id="result-bg" class="result-bg"></div><div class="result-shade"></div>
+ <img id="result-art" class="result-art-src" src="ending/1.1keeper.jpeg" alt="" data-landscape="ending/1.1keeper.jpeg" data-portrait="ending/1.2keeper.jpeg">
  <div class="result-layout">
-  <div class="result-visual"><img id="result-art" src="ending/1.1keeper.jpeg" alt="ภาพผลลัพธ์ Forgotten Island" data-landscape="ending/1.1keeper.jpeg" data-portrait="ending/1.2keeper.jpeg"></div>
   <div class="result-copy">
    <div class="eyebrow">FORGOTTEN ISLAND · PERSONALITY RESULT</div>
    <h2 id="result-title">THE LIGHTHOUSE KEEPER</h2><h3 id="result-thai">ผู้เฝ้าประภาคาร</h3>

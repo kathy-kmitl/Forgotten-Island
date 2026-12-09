@@ -1,19 +1,2090 @@
-import * as THREE from "three";
 
-const $ = (id) => document.getElementById(id);
-const canvas = $("world");
-const ui = {
-  intro: $("intro-screen"), loading: $("loading-screen"), hud: $("hud"), game: $("game-ui"),
-  objective: $("objective-text"), interact: $("interact-hint"), interactLabel: $("interact-label"),
-  dialogue: $("dialogue-panel"), title: $("dialogue-title"), text: $("dialogue-text"),
-  choices: $("choice-list"), tag: $("dialogue-tag"), count: $("dialogue-count"),
-  pause: $("pause-panel"), journal: $("journal-panel"), ending: $("ending-screen"),
-  toast: $("toast"), chapter: $("chapter-label"), chapterFlash: $("chapter-flash")
-};
+// Forgotten Island — browser-first 3D narrative adventure
+const SAVE_KEY='forgotten-island-v3-save';
+// ============================================================================
+// CHARACTER MODEL 3D & WALK CYCLE RIG (Faceted Stylized Low-Poly)
+// ออกแบบตามแผ่น Reference Sheet:
+// - ผมสีน้ำตาลเข้ม แสกกลางมีหน้าม้า ปอยผมลอนคลื่นด้านข้างและด้านหลัง
+// - ใบหน้าปรับได้ 6 อารมณ์ (ปกติ, ยิ้มหวาน, หัวเราะตาหยี, ตกใจ, เศร้า, ยิ้มกว้าง)
+// - เสื้อครอปแขนสั้นสีดำ โชว์เอว (Midriff)
+// - กางเกงขายาวเอวสูงทรงกระบอกปลายบานเล็กน้อย มีขอบเอว หูเข็มขัด และกระเป๋าหลัง
+// - มือมีข้อต่อนิ้วครบ 5 นิ้ว ปรับท่ามือได้ 6 ท่าตามแบบ
+// - รองเท้าผ้าใบสีขาวพร้อมพื้นและรายละเอียดเชือก
+// ============================================================================
 
-const SAVE_KEY = "forgotten-island-save-v1";
-const RESULT_KEY = "forgotten-island-result-v1";
+class StylizedFemaleCharacter {
+  constructor() {
+    this.root = new THREE.Group();
+    this.joints = {};
+    this.materials = {};
+    this.faceParts = {};
+    this.meshes = [];
 
+    this.animMode = 'walk'; // 'walk' | 'idle' | 'run' | 'ref'
+    this.walkSpeed = 1.0;
+    this.strideScale = 1.0;
+    this.armSwingScale = 1.0;
+    this.clockTime = 0;
+    this.currentExpression = 'neutral';
+    this.currentHandPose = 'relaxed';
+
+    this.initMaterials();
+    this.buildSkeletonAndMesh();
+    this.setExpression('neutral');
+    this.setHandPose('relaxed');
+  }
+
+  initMaterials() {
+    // โทนสีตรงตาม Reference Sheet พร้อม Flat Shading สไตล์ Low-Poly Faceted
+    this.materials.skin = new THREE.MeshStandardMaterial({
+      color: 0xf2c2a5,
+      roughness: 0.65,
+      metalness: 0.02,
+      flatShading: true
+    });
+
+    this.materials.skinBlush = new THREE.MeshStandardMaterial({
+      color: 0xe69f88,
+      roughness: 0.65,
+      metalness: 0.02,
+      flatShading: true
+    });
+
+    this.materials.hair = new THREE.MeshStandardMaterial({
+      color: 0x4b3024,
+      roughness: 0.72,
+      metalness: 0.05,
+      flatShading: true
+    });
+
+    this.materials.hairDark = new THREE.MeshStandardMaterial({
+      color: 0x382218,
+      roughness: 0.78,
+      metalness: 0.04,
+      flatShading: true
+    });
+
+    this.materials.blackTop = new THREE.MeshStandardMaterial({
+      color: 0x1e2024,
+      roughness: 0.78,
+      metalness: 0.05,
+      flatShading: true
+    });
+
+    this.materials.blackPants = new THREE.MeshStandardMaterial({
+      color: 0x1a1c20,
+      roughness: 0.75,
+      metalness: 0.06,
+      flatShading: true
+    });
+
+    this.materials.pantsDetail = new THREE.MeshStandardMaterial({
+      color: 0x121316,
+      roughness: 0.8,
+      metalness: 0.05,
+      flatShading: true
+    });
+
+    this.materials.shoeWhite = new THREE.MeshStandardMaterial({
+      color: 0xf4f5f7,
+      roughness: 0.55,
+      metalness: 0.05,
+      flatShading: true
+    });
+
+    this.materials.shoeSole = new THREE.MeshStandardMaterial({
+      color: 0xe2e4e8,
+      roughness: 0.65,
+      metalness: 0.02,
+      flatShading: true
+    });
+
+    this.materials.eyeWhite = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.25,
+      flatShading: false
+    });
+
+    this.materials.iris = new THREE.MeshStandardMaterial({
+      color: 0x3b2316,
+      roughness: 0.2,
+      flatShading: false
+    });
+
+    this.materials.pupil = new THREE.MeshBasicMaterial({
+      color: 0x120a06
+    });
+
+    this.materials.eyeHighlight = new THREE.MeshBasicMaterial({
+      color: 0xffffff
+    });
+
+    this.materials.brow = new THREE.MeshStandardMaterial({
+      color: 0x22120b,
+      roughness: 0.7,
+      flatShading: true
+    });
+
+    this.materials.lips = new THREE.MeshStandardMaterial({
+      color: 0xd16b62,
+      roughness: 0.5,
+      flatShading: true
+    });
+
+    this.materials.mouthInside = new THREE.MeshBasicMaterial({
+      color: 0x5e1c1c
+    });
+
+    this.materials.teeth = new THREE.MeshBasicMaterial({
+      color: 0xfafafa
+    });
+  }
+
+  // Helper สร้างรูปทรงกระบอกหลายเหลี่ยมที่ปรับสัดส่วนแกน X / Z ได้อิสระ
+  createTaperedLimb(topRx, topRz, botRx, botRz, height, radialSegs, heightSegs, mat, shiftY = 0) {
+    const geo = new THREE.CylinderGeometry(1, 1, height, radialSegs, heightSegs);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = (y + height / 2) / height; // 0 = ล่าง, 1 = บน
+      const rx = botRx + (topRx - botRx) * t;
+      const rz = botRz + (topRz - botRz) * t;
+      pos.setX(i, pos.getX(i) * rx);
+      pos.setZ(i, pos.getZ(i) * rz);
+      pos.setY(i, y + shiftY);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.meshes.push(mesh);
+    return mesh;
+  }
+
+  buildSkeletonAndMesh() {
+    // 1. ROOT & HIPS (สะโพก / เอวกางเกงขายาวเอวสูง)
+    const hips = new THREE.Group();
+    hips.position.set(0, 0.96, 0);
+    this.root.add(hips);
+    this.joints.hips = hips;
+
+    // ขอบเอวกางเกงเอวสูง (Waistband)
+    const waistband = this.createTaperedLimb(0.128, 0.095, 0.136, 0.102, 0.06, 10, 1, this.materials.blackPants, 0.05);
+    hips.add(waistband);
+
+    // หูร้อยเข็มขัด (Belt Loops) ตามแบบทั้งด้านหน้าและด้านหลัง
+    const loopAngles = [-0.45, 0.45, -1.7, 1.7, Math.PI - 0.4, Math.PI + 0.4];
+    loopAngles.forEach(ang => {
+      const loopGeo = new THREE.BoxGeometry(0.014, 0.058, 0.012);
+      const loopMesh = new THREE.Mesh(loopGeo, this.materials.pantsDetail);
+      loopMesh.position.set(Math.sin(ang) * 0.133, 0.05, Math.cos(ang) * 0.098);
+      loopMesh.rotation.y = ang;
+      hips.add(loopMesh);
+      this.meshes.push(loopMesh);
+    });
+
+    // ช่วงสะโพกกางเกง (Pelvis Block)
+    const pelvisGeo = new THREE.CylinderGeometry(1, 1, 0.19, 10, 2);
+    const pPos = pelvisGeo.attributes.position;
+    for (let i = 0; i < pPos.count; i++) {
+      const y = pPos.getY(i);
+      const t = (y + 0.095) / 0.19; // 0 ล่าง, 1 บน
+      const rx = 0.158 - 0.022 * t;
+      const rz = 0.118 - 0.016 * t;
+      let zVal = pPos.getZ(i) * rz;
+      // ปั้นทรงสะโพกด้านหลังให้โค้งเหมือนในแบบด้านข้างและด้านหลัง
+      if (zVal < 0 && t < 0.7) {
+        zVal -= 0.018 * (1 - Math.abs(t - 0.35) * 2);
+      }
+      pPos.setX(i, pPos.getX(i) * rx);
+      pPos.setZ(i, zVal);
+      pPos.setY(i, y - 0.065);
+    }
+    pelvisGeo.computeVertexNormals();
+    const pelvisMesh = new THREE.Mesh(pelvisGeo, this.materials.blackPants);
+    pelvisMesh.castShadow = true;
+    pelvisMesh.receiveShadow = true;
+    hips.add(pelvisMesh);
+    this.meshes.push(pelvisMesh);
+
+    // สาบซิปกางเกงด้านหน้า (Front Fly Seam)
+    const flyGeo = new THREE.BoxGeometry(0.012, 0.13, 0.01);
+    const flyMesh = new THREE.Mesh(flyGeo, this.materials.pantsDetail);
+    flyMesh.position.set(0, -0.04, 0.112);
+    hips.add(flyMesh);
+
+    // กระเป๋าหลัง 2 ข้าง (Back Welt Pockets)
+    [-0.058, 0.058].forEach(xOff => {
+      const pocketGeo = new THREE.BoxGeometry(0.055, 0.012, 0.01);
+      const pocketMesh = new THREE.Mesh(pocketGeo, this.materials.pantsDetail);
+      pocketMesh.position.set(xOff, -0.02, -0.118);
+      pocketMesh.rotation.y = xOff > 0 ? -0.15 : 0.15;
+      hips.add(pocketMesh);
+    });
+
+    // 2. WAIST / MIDRIFF (ช่วงเอวที่โชว์ผิวระหว่างกางเกงเอวสูงกับเสื้อครอป)
+    const spine = new THREE.Group();
+    spine.position.set(0, 0.08, 0);
+    hips.add(spine);
+    this.joints.spine = spine;
+
+    const midriffMesh = this.createTaperedLimb(0.118, 0.084, 0.124, 0.09, 0.09, 10, 1, this.materials.skin, 0.035);
+    spine.add(midriffMesh);
+
+    // 3. CHEST & BLACK CROP TOP (หน้าอกและเสื้อครอปสีดำ)
+    const chest = new THREE.Group();
+    chest.position.set(0, 0.075, 0);
+    spine.add(chest);
+    this.joints.chest = chest;
+
+    const torsoGeo = new THREE.CylinderGeometry(1, 1, 0.27, 10, 3);
+    const tPos = torsoGeo.attributes.position;
+    for (let i = 0; i < tPos.count; i++) {
+      const y = tPos.getY(i);
+      const t = (y + 0.135) / 0.27; // 0 ชายเสื้อครอป, 1 ไหล่
+      let rx = 0.122 + 0.045 * Math.sin(t * Math.PI * 0.85);
+      let rz = 0.088 + 0.025 * Math.sin(t * Math.PI * 0.8);
+      let z = tPos.getZ(i) * rz;
+      // สร้างรูปทรงหน้าอกแบบ Faceted Low-Poly ตามแบบ
+      if (z > 0 && t > 0.25 && t < 0.82) {
+        const bustFactor = Math.sin(((t - 0.25) / 0.57) * Math.PI);
+        z += 0.034 * bustFactor;
+      }
+      tPos.setX(i, tPos.getX(i) * rx);
+      tPos.setZ(i, z);
+      tPos.setY(i, y + 0.135);
+    }
+    torsoGeo.computeVertexNormals();
+    const cropTopMesh = new THREE.Mesh(torsoGeo, this.materials.blackTop);
+    cropTopMesh.castShadow = true;
+    cropTopMesh.receiveShadow = true;
+    chest.add(cropTopMesh);
+    this.meshes.push(cropTopMesh);
+
+    // คอเสื้อกลมสีดำและผิวช่วงไหปลาร้า
+    const collarSkin = this.createTaperedLimb(0.056, 0.052, 0.082, 0.068, 0.035, 10, 1, this.materials.skin, 0.275);
+    chest.add(collarSkin);
+
+    // 4. NECK & HEAD (คอและศีรษะ)
+    const neck = new THREE.Group();
+    neck.position.set(0, 0.28, 0);
+    chest.add(neck);
+    this.joints.neck = neck;
+
+    const neckMesh = this.createTaperedLimb(0.048, 0.048, 0.055, 0.054, 0.085, 10, 1, this.materials.skin, 0.035);
+    neck.add(neckMesh);
+
+    const head = new THREE.Group();
+    head.position.set(0, 0.075, 0);
+    neck.add(head);
+    this.joints.head = head;
+
+    this.buildHeadAndFace(head);
+    this.buildHair(head);
+
+    // 5. ARMS & HANDS (แขนซ้าย-ขวา และมือพร้อมนิ้วทั้ง 5)
+    this.buildArm('L', 1, chest);
+    this.buildArm('R', -1, chest);
+
+    // 6. LEGS & SNEAKERS (ขาซ้าย-ขวา กางเกงขายาว และรองเท้าผ้าใบสีขาว)
+    this.buildLeg('L', 1, hips);
+    this.buildLeg('R', -1, hips);
+  }
+
+  buildHeadAndFace(headGroup) {
+    // รูปทรงศีรษะแบบ Stylized Low-Poly มีแก้มและคางมนได้สัดส่วนตาม Reference
+    const headGeo = new THREE.IcosahedronGeometry(0.138, 2);
+    const hPos = headGeo.attributes.position;
+    for (let i = 0; i < hPos.count; i++) {
+      let x = hPos.getX(i);
+      let y = hPos.getY(i);
+      let z = hPos.getZ(i);
+
+      // ปรับสัดส่วนใบหน้า
+      y *= 1.14;
+      x *= 0.94;
+      z *= 0.98;
+
+      // สอบช่วงกรามและคางลงอย่างนุ่มนวล
+      if (y < 0) {
+        const jawT = Math.min(1, Math.abs(y) / 0.15);
+        x *= (1 - 0.26 * jawT);
+        if (z > 0) {
+          z *= (1 - 0.14 * jawT);
+        }
+      }
+      // ทำให้ใบหน้าด้านหน้าแบนลงเล็กน้อยเพื่อให้วางตา จมูก ปาก ได้คมชัดเหมือนแบบ
+      if (z > 0.075) {
+        z = 0.075 + (z - 0.075) * 0.55;
+      }
+
+      hPos.setXYZ(i, x, y + 0.115, z);
+    }
+    headGeo.computeVertexNormals();
+    const headMesh = new THREE.Mesh(headGeo, this.materials.skin);
+    headMesh.castShadow = true;
+    headMesh.receiveShadow = true;
+    headGroup.add(headMesh);
+    this.meshes.push(headMesh);
+
+    // ใบหูซ้าย-ขวา
+    [-1, 1].forEach(side => {
+      const earGeo = new THREE.BoxGeometry(0.022, 0.048, 0.028);
+      const earMesh = new THREE.Mesh(earGeo, this.materials.skin);
+      earMesh.position.set(side * 0.124, 0.105, -0.005);
+      earMesh.rotation.z = side * -0.12;
+      headGroup.add(earMesh);
+      this.meshes.push(earMesh);
+    });
+
+    // จมูกแบบ Faceted Low-Poly
+    const noseGeo = new THREE.ConeGeometry(0.019, 0.044, 4);
+    const noseMesh = new THREE.Mesh(noseGeo, this.materials.skin);
+    noseMesh.position.set(0, 0.102, 0.124);
+    noseMesh.rotation.x = Math.PI * 0.38;
+     noseMesh.rotation.y = Math.PI * 0.25;
+    headGroup.add(noseMesh);
+    this.meshes.push(noseMesh);
+
+    // แก้มอมชมพูระเรื่อ (Cheek Blush)
+    [-1, 1].forEach(side => {
+      const cheekGeo = new THREE.CircleGeometry(0.022, 6);
+      const cheekMesh = new THREE.Mesh(cheekGeo, this.materials.skinBlush);
+      cheekMesh.position.set(side * 0.068, 0.088, 0.111);
+      cheekMesh.rotation.y = side * 0.38;
+      headGroup.add(cheekMesh);
+    });
+
+    // สร้างชุดดวงตา คิ้ว และปาก สำหรับสลับสีหน้า 6 แบบ
+    this.faceParts.brows = {};
+    this.faceParts.eyesOpen = {};
+    this.faceParts.eyesHappy = {};
+
+    ['L', 'R'].forEach(sideKey => {
+      const s = sideKey === 'L' ? 1 : -1;
+
+      // คิ้ว
+      const browGroup = new THREE.Group();
+      browGroup.position.set(s * 0.048, 0.154, 0.115);
+      const browGeo = new THREE.BoxGeometry(0.044, 0.009, 0.012);
+      const browMesh = new THREE.Mesh(browGeo, this.materials.brow);
+      browGroup.add(browMesh);
+      headGroup.add(browGroup);
+      this.faceParts.brows[sideKey] = browGroup;
+
+      // ดวงตาปกติ (Open Eye)
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(s * 0.048, 0.122, 0.112);
+      eyeGroup.rotation.y = s * 0.18;
+
+      const scleraGeo = new THREE.SphereGeometry(0.022, 12, 10);
+      scleraGeo.scale(1.15, 0.92, 0.45);
+      const scleraMesh = new THREE.Mesh(scleraGeo, this.materials.eyeWhite);
+      eyeGroup.add(scleraMesh);
+
+      const irisGeo = new THREE.SphereGeometry(0.0145, 12, 10);
+      irisGeo.scale(1.0, 1.0, 0.45);
+      const irisMesh = new THREE.Mesh(irisGeo, this.materials.iris);
+      irisMesh.position.set(0, 0, 0.006);
+      eyeGroup.add(irisMesh);
+
+      const pupilGeo = new THREE.SphereGeometry(0.008, 10, 8);
+      pupilGeo.scale(1.0, 1.0, 0.4);
+      const pupilMesh = new THREE.Mesh(pupilGeo, this.materials.pupil);
+      pupilMesh.position.set(0, 0, 0.010);
+      eyeGroup.add(pupilMesh);
+
+      const hiGeo = new THREE.SphereGeometry(0.004, 6, 6);
+      const hiMesh = new THREE.Mesh(hiGeo, this.materials.eyeHighlight);
+      hiMesh.position.set(s * 0.005, 0.005, 0.013);
+      eyeGroup.add(hiMesh);
+
+      // ขอบตาสีเข้มด้านบน (Upper Eyelash Line)
+      const lashGeo = new THREE.BoxGeometry(0.046, 0.007, 0.012);
+      const lashMesh = new THREE.Mesh(lashGeo, this.materials.hairDark);
+      lashMesh.position.set(0, 0.014, 0.006);
+      lashMesh.rotation.z = s * -0.08;
+      eyeGroup.add(lashMesh);
+
+      headGroup.add(eyeGroup);
+      this.faceParts.eyesOpen[sideKey] = eyeGroup;
+
+      // ตาหยีโค้งเมื่อหัวเราะ (Happy Closed Arc Eye - สำหรับสีหน้าที่ 3)
+      const happyEyeGroup = new THREE.Group();
+      happyEyeGroup.position.set(s * 0.048, 0.122, 0.118);
+      happyEyeGroup.rotation.y = s * 0.18;
+      const arcSeg1 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.008), this.materials.hairDark);
+      arcSeg1.position.set(-0.008, 0.002, 0);
+      arcSeg1.rotation.z = 0.35;
+      const arcSeg2 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.008), this.materials.hairDark);
+      arcSeg2.position.set(0.008, 0.002, 0);
+      arcSeg2.rotation.z = -0.35;
+      happyEyeGroup.add(arcSeg1, arcSeg2);
+      happyEyeGroup.visible = false;
+      headGroup.add(happyEyeGroup);
+      this.faceParts.eyesHappy[sideKey] = happyEyeGroup;
+    });
+
+    // สร้างกลุ่มปากสำหรับสีหน้าทั้ง 6 แบบ
+    const mouthRoot = new THREE.Group();
+    mouthRoot.position.set(0, 0.064, 0.118);
+    headGroup.add(mouthRoot);
+    this.faceParts.mouthRoot = mouthRoot;
+
+    // 1. Neutral / Soft Smile
+    const mNeutral = new THREE.Group();
+    const lipCenter = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.009, 0.01), this.materials.lips);
+    const lipCornerL = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.007, 0.01), this.materials.lips);
+    lipCornerL.position.set(0.02, 0.002, -0.002);
+    lipCornerL.rotation.z = 0.25;
+    const lipCornerR = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.007, 0.01), this.materials.lips);
+    lipCornerR.position.set(-0.02, 0.002, -0.002);
+    lipCornerR.rotation.z = -0.25;
+    mNeutral.add(lipCenter, lipCornerL, lipCornerR);
+    mouthRoot.add(mNeutral);
+    this.faceParts.mouthNeutral = mNeutral;
+
+    // 2. Sweet Smile
+    const mSmile = new THREE.Group();
+    const smCenter = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.010, 0.01), this.materials.lips);
+    const smL = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.008, 0.01), this.materials.lips);
+    smL.position.set(0.024, 0.005, -0.003);
+    smL.rotation.z = 0.45;
+    const smR = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.008, 0.01), this.materials.lips);
+    smR.position.set(-0.024, 0.005, -0.003);
+    smR.rotation.z = -0.45;
+    mSmile.add(smCenter, smL, smR);
+    mouthRoot.add(mSmile);
+    this.faceParts.mouthSmile = mSmile;
+
+    // 3 & 6. Open Laugh / Big Grin (มีฟันบนและช่องปากด้านในตามแบบ)
+    const mOpenSmile = new THREE.Group();
+    const openBg = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.026, 0.008), this.materials.mouthInside);
+    const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.009, 0.01), this.materials.teeth);
+    upperTeeth.position.set(0, 0.007, 0.001);
+    const lowerLip = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.007, 0.011), this.materials.lips);
+    lowerLip.position.set(0, -0.012, 0.001);
+    mOpenSmile.add(openBg, upperTeeth, lowerLip);
+    mouthRoot.add(mOpenSmile);
+    this.faceParts.mouthOpenSmile = mOpenSmile;
+
+    // 4. Surprised O-Mouth
+    const mSurprised = new THREE.Group();
+    const oOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.01, 8), this.materials.lips);
+    oOuter.rotation.x = Math.PI / 2;
+    const oInner = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.012, 8), this.materials.mouthInside);
+    oInner.rotation.x = Math.PI / 2;
+    mSurprised.add(oOuter, oInner);
+    mouthRoot.add(mSurprised);
+    this.faceParts.mouthSurprised = mSurprised;
+
+    // 5. Sad / Worried Frown
+    const mSad = new THREE.Group();
+    const sadCenter = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.008, 0.01), this.materials.lips);
+    sadCenter.position.set(0, 0.003, 0);
+    const sadL = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.007, 0.01), this.materials.lips);
+    sadL.position.set(0.018, -0.002, -0.002);
+    sadL.rotation.z = -0.4;
+    const sadR = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.007, 0.01), this.materials.lips);
+    sadR.position.set(-0.018, -0.002, -0.002);
+    sadR.rotation.z = 0.4;
+    mSad.add(sadCenter, sadL, sadR);
+    mouthRoot.add(mSad);
+    this.faceParts.mouthSad = mSad;
+  }
+
+  buildHair(headGroup) {
+    // ทรงผมน้ำตาลเข้ม Faceted Low-Poly ตามแบบ:
+    // แสกกลาง + หน้าม้าซอยปิดหน้าผาก + ปอยผมลอนคลื่นประบ่าด้านข้าง + ผมยาวประบ่าด้านหลัง
+    const hairGroup = new THREE.Group();
+    headGroup.add(hairGroup);
+
+    // กะโหลกผมด้านบน (Crown Cap)
+    const capGeo = new THREE.IcosahedronGeometry(0.148, 2);
+    const cPos = capGeo.attributes.position;
+    for (let i = 0; i < cPos.count; i++) {
+      let x = cPos.getX(i);
+      let y = cPos.getY(i);
+      let z = cPos.getZ(i);
+      if (y < -0.02 && z > 0.03) {
+        y = -0.02;
+      }
+      // ร่องแสกกลางด้านบนเล็กน้อย
+      if (y > 0.1 && Math.abs(x) < 0.025) {
+        y -= 0.012;
+      }
+      cPos.setXYZ(i, x * 1.02, y * 1.08 + 0.132, z * 1.04 - 0.012);
+    }
+    capGeo.computeVertexNormals();
+    const capMesh = new THREE.Mesh(capGeo, this.materials.hair);
+    capMesh.castShadow = true;
+    hairGroup.add(capMesh);
+    this.meshes.push(capMesh);
+
+    // หน้าม้าด้านหน้า (Faceted Curtain & wispy bangs) - ปรับสั้นขึ้นและแนบหน้าผากเพื่อไม่ให้บังตา
+    const bangConfigs = [
+      { x: -0.068, y: 0.198, z: 0.112, rx: 0.12, rz: 0.24, w: 0.044, h: 0.052 },
+      { x: -0.032, y: 0.204, z: 0.118, rx: 0.08, rz: 0.10, w: 0.036, h: 0.044 },
+      { x:  0.002, y: 0.206, z: 0.120, rx: 0.06, rz: -0.04, w: 0.032, h: 0.040 },
+      { x:  0.035, y: 0.204, z: 0.118, rx: 0.08, rz: -0.12, w: 0.036, h: 0.044 },
+      { x:  0.068, y: 0.198, z: 0.112, rx: 0.12, rz: -0.24, w: 0.044, h: 0.052 }
+    ];
+    bangConfigs.forEach(b => {
+      const bGeo = new THREE.ConeGeometry(b.w * 0.65, b.h, 4);
+      const bMesh = new THREE.Mesh(bGeo, this.materials.hair);
+      bMesh.position.set(b.x, b.y, b.z);
+      bMesh.rotation.x = Math.PI + b.rx;
+      bMesh.rotation.z = b.rz;
+      bMesh.rotation.y = Math.PI / 4;
+      bMesh.scale.set(1, 1, 0.45);
+      hairGroup.add(bMesh);
+      this.meshes.push(bMesh);
+    });
+
+    // ปอยผมลอนคลื่นด้านข้างกรอบหน้ายาวลงมาประบ่า (Wavy Side Locks)
+    [-1, 1].forEach(side => {
+      const waveLock = new THREE.Group();
+      // สร้างปอยผมลอนคลื่น 2 เส้นต่อข้าง (หน้าและกลาง)
+      [
+        { zOff: 0.045, xBase: 0.122, len: 0.29, waveAmp: 0.016 },
+        { zOff: -0.015, xBase: 0.132, len: 0.31, waveAmp: 0.014 }
+      ].forEach((cfg, idx) => {
+        const segs = 6;
+        const geo = new THREE.CylinderGeometry(0.022, 0.042, cfg.len, 5, segs);
+        const pos = geo.attributes.position;
+        for (let i = 0; i < pos.count; i++) {
+          let vx = pos.getX(i);
+          let vy = pos.getY(i);
+          let vz = pos.getZ(i);
+          const t = (vy + cfg.len / 2) / cfg.len; // 0 = ปลายผม, 1 = โคนผม
+          const taper = t < 0.25 ? (t / 0.25) * 0.85 + 0.15 : 1.0;
+          vx *= taper;
+          vz *= taper * 0.68;
+          // ดัดลอนคลื่น S-wave ตามแบบ
+          const wave = Math.sin((1 - t) * Math.PI * 2.4 + idx) * cfg.waveAmp;
+          vx += side * (wave + (1 - t) * 0.018);
+          vz += Math.cos((1 - t) * Math.PI * 2.0) * 0.01;
+          pos.setXYZ(i, vx, vy, vz);
+        }
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, this.materials.hair);
+        mesh.position.set(side * cfg.xBase, 0.045, cfg.zOff);
+        mesh.castShadow = true;
+        waveLock.add(mesh);
+        this.meshes.push(mesh);
+      });
+      hairGroup.add(waveLock);
+    });
+
+    // มวลผมด้านหลังประบ่าแบบ Faceted Low-Poly (ตรงตามมุมมองด้านหลังในแผ่นภาพ)
+    const backStrands = [
+      { x: -0.095, z: -0.085, rotY: -0.35, len: 0.33, r: 0.052 },
+      { x: -0.048, z: -0.112, rotY: -0.15, len: 0.35, r: 0.058 },
+      { x:  0.000, z: -0.120, rotY:  0.00, len: 0.36, r: 0.062 },
+      { x:  0.048, z: -0.112, rotY:  0.15, len: 0.35, r: 0.058 },
+      { x:  0.095, z: -0.085, rotY:  0.35, len: 0.33, r: 0.052 }
+    ];
+
+    backStrands.forEach((st, idx) => {
+      const geo = new THREE.CylinderGeometry(st.r * 0.75, st.r * 0.35, st.len, 5, 5);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        let vx = pos.getX(i);
+        let vy = pos.getY(i);
+        let vz = pos.getZ(i);
+        const t = (vy + st.len / 2) / st.len; // 0 = ปลายผม, 1 = บน
+        // ลอนคลื่นด้านหลังและสอบปลายแหลมแบบ Low-poly
+        if (t < 0.25) {
+          const tipScale = t / 0.25;
+          vx *= (0.2 + 0.8 * tipScale);
+          vz *= (0.2 + 0.8 * tipScale);
+        }
+        vz -= Math.sin((1 - t) * Math.PI * 1.6 + idx * 0.4) * 0.018;
+        pos.setXYZ(i, vx, vy, vz * 0.65);
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, idx % 2 === 0 ? this.materials.hair : this.materials.hairDark);
+      mesh.position.set(st.x, 0.025, st.z);
+      mesh.rotation.y = st.rotY;
+      mesh.rotation.x = 0.08;
+      mesh.castShadow = true;
+      hairGroup.add(mesh);
+      this.meshes.push(mesh);
+    });
+  }
+
+  buildArm(sideKey, sideSign, chestGroup) {
+    // หัวไหล่
+    const shoulder = new THREE.Group();
+    shoulder.position.set(sideSign * 0.21, 0.235, 0);
+    chestGroup.add(shoulder);
+    this.joints['shoulder' + sideKey] = shoulder;
+
+    // แขนเสื้อสั้นสีดำ (Black Short Sleeve)
+    const sleeveMesh = this.createTaperedLimb(0.052, 0.052, 0.048, 0.048, 0.115, 8, 1, this.materials.blackTop, -0.045);
+    sleeveMesh.rotation.z = sideSign * 0.05;
+    shoulder.add(sleeveMesh);
+
+    // ต้นแขนส่วนผิว (Upper Arm Skin)
+    const upperArmMesh = this.createTaperedLimb(0.043, 0.043, 0.036, 0.036, 0.135, 8, 1, this.materials.skin, -0.155);
+    shoulder.add(upperArmMesh);
+
+    // ข้อศอก (Elbow Joint)
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.22, 0);
+    shoulder.add(elbow);
+    this.joints['elbow' + sideKey] = elbow;
+
+    // ปลายแขน (Forearm)
+    const forearmMesh = this.createTaperedLimb(0.036, 0.035, 0.027, 0.024, 0.21, 8, 1, this.materials.skin, -0.105);
+    elbow.add(forearmMesh);
+
+    // ข้อมือและมือพร้อมนิ้วทั้ง 5 ตาม Reference Sheet
+    const wrist = new THREE.Group();
+    wrist.position.set(0, -0.21, 0);
+    elbow.add(wrist);
+    this.joints['wrist' + sideKey] = wrist;
+
+    // ฝ่ามือ (Palm)
+    const palmGeo = new THREE.BoxGeometry(0.024, 0.058, 0.052);
+    const palmMesh = new THREE.Mesh(palmGeo, this.materials.skin);
+    palmMesh.position.set(0, -0.028, 0.004);
+    palmMesh.castShadow = true;
+    wrist.add(palmMesh);
+    this.meshes.push(palmMesh);
+
+    // นิ้วหัวแม่มือ (Thumb)
+    const thumbPivot = new THREE.Group();
+    thumbPivot.position.set(sideSign * 0.006, -0.022, 0.028);
+    wrist.add(thumbPivot);
+    const thumbProx = this.createTaperedLimb(0.0085, 0.0085, 0.007, 0.007, 0.026, 6, 1, this.materials.skin, -0.013);
+    thumbPivot.add(thumbProx);
+    const thumbTipPivot = new THREE.Group();
+    thumbTipPivot.position.set(0, -0.026, 0);
+    thumbPivot.add(thumbTipPivot);
+    const thumbDist = this.createTaperedLimb(0.007, 0.007, 0.0055, 0.0055, 0.022, 6, 1, this.materials.skin, -0.011);
+    thumbTipPivot.add(thumbDist);
+
+    // นิ้วชี้ กลาง นาง ก้อย (4 Fingers)
+    const fingerSpecs = [
+      { name: 'index',  z:  0.020, len1: 0.028, len2: 0.024, r: 0.0068 },
+      { name: 'middle', z:  0.007, len1: 0.031, len2: 0.026, r: 0.0070 },
+      { name: 'ring',   z: -0.006, len1: 0.028, len2: 0.024, r: 0.0066 },
+      { name: 'pinky',  z: -0.019, len1: 0.023, len2: 0.019, r: 0.0058 }
+    ];
+
+    this.joints['fingers' + sideKey] = {
+      thumbBase: thumbPivot,
+      thumbTip: thumbTipPivot
+    };
+
+    fingerSpecs.forEach(f => {
+      const fBase = new THREE.Group();
+      fBase.position.set(0, -0.056, f.z);
+      wrist.add(fBase);
+      const m1 = this.createTaperedLimb(f.r, f.r, f.r * 0.86, f.r * 0.86, f.len1, 6, 1, this.materials.skin, -f.len1 / 2);
+      fBase.add(m1);
+
+      const fMid = new THREE.Group();
+      fMid.position.set(0, -f.len1, 0);
+      fBase.add(fMid);
+      const m2 = this.createTaperedLimb(f.r * 0.86, f.r * 0.86, f.r * 0.68, f.r * 0.68, f.len2, 6, 1, this.materials.skin, -f.len2 / 2);
+      fMid.add(m2);
+
+      this.joints['fingers' + sideKey][f.name + 'Base'] = fBase;
+      this.joints['fingers' + sideKey][f.name + 'Mid'] = fMid;
+    });
+  }
+
+  buildLeg(sideKey, sideSign, hipsGroup) {
+    // ข้อต่อต้นขา (Thigh / Hip Joint)
+    const thigh = new THREE.Group();
+    thigh.position.set(sideSign * 0.082, -0.12, 0);
+    hipsGroup.add(thigh);
+    this.joints['thigh' + sideKey] = thigh;
+
+    // กางเกงช่วงต้นขา (Upper Pants Leg) พร้อมสันจีบหน้าแบบ Faceted
+    const upperLegMesh = this.createTaperedLimb(0.078, 0.082, 0.068, 0.072, 0.40, 8, 2, this.materials.blackPants, -0.19);
+    thigh.add(upperLegMesh);
+
+    // ข้อเข่า (Knee Joint)
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.38, 0);
+    thigh.add(knee);
+    this.joints['knee' + sideKey] = knee;
+
+    // กางเกงช่วงหน้าแข้ง ทรงกระบอกปล่อยปลายบานเล็กน้อย (Wide-leg / Subtle Flare Trousers ตาม Reference)
+    const lowerLegMesh = this.createTaperedLimb(0.068, 0.072, 0.082, 0.088, 0.42, 8, 2, this.materials.blackPants, -0.20);
+    knee.add(lowerLegMesh);
+
+    // ข้อเท้าและรองเท้าผ้าใบสีขาว (Ankle & White Sneaker)
+    const ankle = new THREE.Group();
+    ankle.position.set(0, -0.41, 0);
+    knee.add(ankle);
+    this.joints['ankle' + sideKey] = ankle;
+
+    // ตัวรองเท้าผ้าใบสีขาว (Sneaker Upper)
+    const shoeGroup = new THREE.Group();
+    ankle.add(shoeGroup);
+
+    const upperShoeGeo = new THREE.BoxGeometry(0.094, 0.056, 0.195);
+    const uPos = upperShoeGeo.attributes.position;
+    for (let i = 0; i < uPos.count; i++) {
+      let x = uPos.getX(i);
+      let y = uPos.getY(i);
+      let z = uPos.getZ(i);
+      // มนหัวรองเท้าด้านหน้า
+      if (z > 0.03 && y > 0) {
+        y -= (z - 0.03) * 0.22;
+        x *= 0.88;
+      }
+      uPos.setXYZ(i, x, y, z);
+    }
+    upperShoeGeo.computeVertexNormals();
+    const upperShoeMesh = new THREE.Mesh(upperShoeGeo, this.materials.shoeWhite);
+    upperShoeMesh.position.set(0, -0.025, 0.038);
+    upperShoeMesh.castShadow = true;
+    upperShoeMesh.receiveShadow = true;
+    shoeGroup.add(upperShoeMesh);
+    this.meshes.push(upperShoeMesh);
+
+    // พื้นรองเท้า (Flat Platform Sole)
+    const soleGeo = new THREE.BoxGeometry(0.098, 0.022, 0.204);
+    const soleMesh = new THREE.Mesh(soleGeo, this.materials.shoeSole);
+    soleMesh.position.set(0, -0.054, 0.038);
+    soleMesh.castShadow = true;
+    soleMesh.receiveShadow = true;
+    shoeGroup.add(soleMesh);
+    this.meshes.push(soleMesh);
+
+    // เชือกรองเท้าด้านบน 3 แถบ (Shoe Laces)
+    [0.045, 0.068, 0.090].forEach(zLace => {
+      const laceGeo = new THREE.BoxGeometry(0.052, 0.008, 0.010);
+      const laceMesh = new THREE.Mesh(laceGeo, this.materials.shoeWhite);
+      laceMesh.position.set(0, 0.003, zLace);
+      shoeGroup.add(laceMesh);
+    });
+  }
+
+  // เปลี่ยนสีหน้าทั้ง 6 แบบตามแผ่น Reference Sheet
+  setExpression(expName) {
+    this.currentExpression = expName;
+    const { brows, eyesOpen, eyesHappy, mouthNeutral, mouthSmile, mouthOpenSmile, mouthSurprised, mouthSad } = this.faceParts;
+
+    // ซ่อนปากทั้งหมดก่อน
+    mouthNeutral.visible = false;
+    mouthSmile.visible = false;
+    mouthOpenSmile.visible = false;
+    mouthSurprised.visible = false;
+    mouthSad.visible = false;
+
+    // รีเซ็ตดวงตาและคิ้ว
+    ['L', 'R'].forEach(k => {
+      const s = k === 'L' ? 1 : -1;
+      eyesOpen[k].visible = true;
+      eyesOpen[k].scale.set(1, 1, 1);
+      eyesHappy[k].visible = false;
+      brows[k].position.y = 0.154;
+      brows[k].rotation.z = s * -0.04;
+    });
+
+    if (expName === 'neutral') {
+      // 1. ปกติอมยิ้มน้อยๆ
+      mouthNeutral.visible = true;
+    } else if (expName === 'smile') {
+      // 2. ยิ้มหวาน
+      mouthSmile.visible = true;
+      ['L', 'R'].forEach(k => {
+        brows[k].position.y = 0.157;
+      });
+    } else if (expName === 'laugh') {
+      // 3. หัวเราะตาหยีโค้ง ปากอ้าเห็นฟัน
+      mouthOpenSmile.visible = true;
+      ['L', 'R'].forEach(k => {
+        eyesOpen[k].visible = false;
+        eyesHappy[k].visible = true;
+        brows[k].position.y = 0.159;
+      });
+    } else if (expName === 'surprised') {
+      // 4. ตกใจ คิ้วเลิกสูง ตาโต ปากกลม O
+      mouthSurprised.visible = true;
+      ['L', 'R'].forEach(k => {
+        eyesOpen[k].scale.set(1.12, 1.18, 1);
+        brows[k].position.y = 0.166;
+        brows[k].rotation.z = 0;
+      });
+    } else if (expName === 'sad') {
+      // 5. เศร้า / กังวล คิ้วลู่ลง ปากคว่ำ
+      mouthSad.visible = true;
+      ['L', 'R'].forEach(k => {
+        const s = k === 'L' ? 1 : -1;
+        brows[k].position.y = 0.152;
+        brows[k].rotation.z = s * 0.28;
+      });
+    } else if (expName === 'grin') {
+      // 6. ยิ้มกว้างร่าเริง ตาเปิดสดใส ปากอ้าเห็นฟัน
+      mouthOpenSmile.visible = true;
+      ['L', 'R'].forEach(k => {
+        const s = k === 'L' ? 1 : -1;
+        brows[k].position.y = 0.158;
+        brows[k].rotation.z = s * -0.08;
+      });
+    }
+  }
+
+  // เปลี่ยนท่ามือตามแผ่น Reference Sheet
+  setHandPose(poseName) {
+    this.currentHandPose = poseName;
+    ['L', 'R'].forEach(sideKey => {
+      const s = sideKey === 'L' ? 1 : -1;
+      const fg = this.joints['fingers' + sideKey];
+      const names = ['index', 'middle', 'ring', 'pinky'];
+
+      // Reset
+      fg.thumbBase.rotation.set(0, 0, 0);
+      fg.thumbTip.rotation.set(0, 0, 0);
+      names.forEach(n => {
+        fg[n + 'Base'].rotation.set(0, 0, 0);
+        fg[n + 'Mid'].rotation.set(0, 0, 0);
+      });
+
+      if (poseName === 'relaxed') {
+        fg.thumbBase.rotation.z = s * -0.25;
+        fg.thumbBase.rotation.x = 0.2;
+        names.forEach((n, idx) => {
+          const curl = 0.22 + idx * 0.06;
+          fg[n + 'Base'].rotation.z = s * -curl;
+          fg[n + 'Mid'].rotation.z = s * -(curl * 1.1);
+        });
+      } else if (poseName === 'open') {
+        // แบมือ 5 นิ้วกางออก
+        fg.thumbBase.rotation.x = 0.55;
+        fg.thumbBase.rotation.z = s * 0.35;
+        const spreads = [0.22, 0.06, -0.08, -0.24];
+        names.forEach((n, idx) => {
+          fg[n + 'Base'].rotation.x = spreads[idx];
+        });
+      } else if (poseName === 'fist') {
+        // กำหมัด
+        fg.thumbBase.rotation.z = s * -0.85;
+        fg.thumbBase.rotation.x = -0.35;
+        fg.thumbTip.rotation.z = s * -0.7;
+        names.forEach(n => {
+          fg[n + 'Base'].rotation.z = s * -1.45;
+          fg[n + 'Mid'].rotation.z = s * -1.55;
+        });
+      } else if (poseName === 'point') {
+        // ชี้นิ้วชี้ นิ้วอื่นกำ
+        fg.thumbBase.rotation.z = s * -0.75;
+        names.forEach(n => {
+          if (n === 'index') {
+            fg[n + 'Base'].rotation.z = 0;
+            fg[n + 'Mid'].rotation.z = 0;
+          } else {
+            fg[n + 'Base'].rotation.z = s * -1.4;
+            fg[n + 'Mid'].rotation.z = s * -1.5;
+          }
+        });
+      } else if (poseName === 'thumb') {
+        // ชูนิ้วโป้ง (Thumbs Up)
+        fg.thumbBase.rotation.x = 0.85;
+        fg.thumbBase.rotation.z = s * 0.45;
+        names.forEach(n => {
+          fg[n + 'Base'].rotation.z = s * -1.45;
+          fg[n + 'Mid'].rotation.z = s * -1.55;
+        });
+      } else if (poseName === 'flat') {
+        // มือเรียบชิดติดกัน
+        fg.thumbBase.rotation.x = 0.15;
+        names.forEach(n => {
+          fg[n + 'Base'].rotation.set(0, 0, 0);
+          fg[n + 'Mid'].rotation.set(0, 0, 0);
+        });
+      }
+    });
+  }
+
+  // ระบบคำนวณแอนิเมชันการเดิน (Walk Cycle), วิ่งเหยาะ, ยืนหายใจ และ A-Pose ตามแบบ
+  updateAnimation(dt) {
+    this.clockTime += dt * this.walkSpeed;
+    const j = this.joints;
+
+    if (this.animMode === 'ref') {
+      // ท่ายืน A-Pose ตรงตามแผ่น Reference Sheet
+      j.hips.position.set(0, 0.96, 0);
+      j.hips.rotation.set(0, 0, 0);
+      j.spine.rotation.set(0, 0, 0);
+      j.chest.rotation.set(0, 0, 0);
+      j.head.rotation.set(0, 0, 0);
+
+      j.shoulderL.rotation.set(0, 0, -0.05);
+      j.shoulderR.rotation.set(0, 0, 0.05);
+      j.elbowL.rotation.set(-0.08, 0, 0);
+      j.elbowR.rotation.set(-0.08, 0, 0);
+
+      j.thighL.rotation.set(0, 0, -0.02);
+      j.thighR.rotation.set(0, 0, 0.02);
+      j.kneeL.rotation.set(0, 0, 0);
+      j.kneeR.rotation.set(0, 0, 0);
+      j.ankleL.rotation.set(0, 0, 0);
+      j.ankleR.rotation.set(0, 0, 0);
+      return;
+    }
+
+    if (this.animMode === 'idle') {
+      const t = this.clockTime * 2.2;
+      j.hips.position.set(0, 0.96 + Math.sin(t) * 0.006, 0);
+      j.hips.rotation.set(0, Math.sin(t * 0.5) * 0.03, Math.cos(t * 0.5) * 0.015);
+      j.chest.rotation.set(Math.sin(t) * 0.02, -Math.sin(t * 0.5) * 0.02, 0);
+      j.head.rotation.set(Math.sin(t - 0.5) * 0.025, Math.sin(t * 0.35) * 0.05, 0);
+
+      j.shoulderL.rotation.set(Math.sin(t) * 0.03, 0, -0.05 - Math.sin(t) * 0.015);
+      j.shoulderR.rotation.set(-Math.sin(t) * 0.03, 0, 0.05 + Math.sin(t) * 0.015);
+      j.elbowL.rotation.set(-0.15, 0, 0);
+      j.elbowR.rotation.set(-0.15, 0, 0);
+
+      j.thighL.rotation.set(0, 0, -0.015);
+      j.thighR.rotation.set(0, 0, 0.015);
+      j.kneeL.rotation.set(0.03, 0, 0);
+      j.kneeR.rotation.set(0.03, 0, 0);
+      j.ankleL.rotation.set(0, 0, 0);
+      j.ankleR.rotation.set(0, 0, 0);
+      return;
+    }
+
+    // WALK CYCLE & JOG/RUN CYCLE (อ้างอิงลำดับการงอเข่าและก้าวขาในมุมขวาล่างของแผ่นแบบ)
+    const isRun = this.animMode === 'run';
+    const freq = isRun ? 7.2 : 4.6;
+    const phase = this.clockTime * freq;
+    const stride = this.strideScale * (isRun ? 1.35 : 1.0);
+    const armSwing = this.armSwingScale * (isRun ? 1.4 : 1.0);
+
+    // 1. การขยับขึ้น-ลงของสะโพก (Vertical Bounce 2 จังหวะต่อรอบก้าว)
+    const bounceAmp = (isRun ? 0.042 : 0.022) * stride;
+    const hipY = 0.96 - Math.abs(Math.cos(phase)) * bounceAmp + (isRun ? 0.015 : 0);
+    const hipSwayX = Math.sin(phase) * 0.018 * stride;
+    j.hips.position.set(hipSwayX, hipY, 0);
+
+    // การบิดสะโพกและการถ่ายน้ำหนัก (Pelvic Yaw & Roll)
+    j.hips.rotation.y = Math.sin(phase) * 0.11 * stride;
+    j.hips.rotation.z = Math.cos(phase) * 0.045 * stride;
+    j.hips.rotation.x = isRun ? 0.08 : 0.02;
+
+    // 2. การบิดลำตัวสวนทางกับสะโพก (Counter-Rotation of Spine & Chest)
+    j.spine.rotation.y = -Math.sin(phase) * 0.06 * stride;
+    j.chest.rotation.y = -Math.sin(phase) * 0.10 * armSwing;
+    j.chest.rotation.z = -Math.cos(phase) * 0.035 * stride;
+    j.chest.rotation.x = (isRun ? 0.06 : 0.015) + Math.sin(phase * 2) * 0.015;
+
+    // 3. ศีรษะรักษาสมดุลมองตรง
+    j.head.rotation.y = Math.sin(phase) * 0.05 * stride;
+    j.head.rotation.x = -j.chest.rotation.x * 0.6 + Math.cos(phase * 2) * 0.018;
+
+    // 4. การก้าวขาซ้าย-ขวา และการพับเข่าตามลำดับในแผ่นภาพ Reference (5 จังหวะขา)
+    const legAngleAmp = (isRun ? 0.68 : 0.46) * stride;
+    const kneeFlexMax = (isRun ? 1.25 : 0.82) * stride;
+
+    // ขาซ้าย (phase) และ ขาขวา (phase + PI)
+    [
+      { thigh: j.thighL, knee: j.kneeL, ankle: j.ankleL, p: phase, sign: -1 },
+      { thigh: j.thighR, knee: j.kneeR, ankle: j.ankleR, p: phase + Math.PI, sign: 1 }
+    ].forEach(leg => {
+      const sinP = Math.sin(leg.p);
+      const cosP = Math.cos(leg.p);
+
+      // ต้นขาก้าวไปข้างหน้า (-X ใน Three.js คือยกขาไปด้านหน้า +Z)
+      leg.thigh.rotation.x = -sinP * legAngleAmp;
+      leg.thigh.rotation.z = leg.sign * 0.015;
+
+      // ข้อเข่างอมากที่สุดจังหวะยกขาผ่านลำตัว (Swing Phase) และงอรับน้ำหนักเล็กน้อยตอนวางเท้า
+      const swingKnee = Math.max(0, -cosP) * kneeFlexMax;
+      const contactCushion = Math.max(0, sinP) * 0.12 * stride;
+      leg.knee.rotation.x = swingKnee + contactCushion;
+
+      // ข้อเท้ากระดกตามจังหวะ Heel-Strike และ Toe-Off
+      leg.ankle.rotation.x = sinP * 0.22 * stride - (swingKnee * 0.32);
+    });
+
+    // 5. การแกว่งแขนสลับกับขา พร้อมการงอข้อศอกตามแบบมุมขวาของภาพ
+    const armAngleAmp = (isRun ? 0.58 : 0.36) * armSwing;
+    [
+      { sh: j.shoulderL, el: j.elbowL, p: phase + Math.PI, sideSign: 1 },
+      { sh: j.shoulderR, el: j.elbowR, p: phase, sideSign: -1 }
+    ].forEach(arm => {
+      const sinP = Math.sin(arm.p);
+      arm.sh.rotation.x = -sinP * armAngleAmp;
+      arm.sh.rotation.z = arm.sideSign * -0.05;
+
+      // ข้อศอกงอเมื่อแกว่งไปด้านหน้า (ตรงตามภาพแยกชิ้นส่วนแขนในแผ่นแบบ)
+      const baseElbow = isRun ? -0.85 : -0.22;
+      const dynamicFlex = Math.max(0, sinP) * (isRun ? -0.45 : -0.35) * armSwing;
+      arm.el.rotation.x = baseElbow + dynamicFlex;
+    });
+  }
+}
+// ============================================================================
+// CHARACTER MODEL 3D & WALK CYCLE RIG (Faceted Stylized Low-Poly Male Model)
+// ออกแบบตามแผ่น Reference Sheet ผู้ชาย:
+// - ผมสั้นเซ็ตทรงสีน้ำตาลเข้ม เซ็ตทรงยุ่งเซอร์ มีจอนและท้ายทอยสั้น
+// - สวมแว่นตากรอบกลมบางสีเงินสไตล์โลหะเหลี่ยมมน
+// - ใบหน้าปรับได้ 6 อารมณ์ (ปกติ, ยิ้มหวาน, หัวเราะตาหยี, ตกใจ, เศร้า, ยิ้มกว้าง)
+// - เสื้อยืดคอกลมสีขาวแขนสั้นความยาวปกติ คลุมทับหน้าท้องอย่างมิดชิด
+// - กางเกงขายาวผ้าเดนิมยีนส์สีน้ำเงินขอบเอวปกติ และมีการพับขากางเกงสีสว่าง (Jeans Cuff) ที่ข้อเท้า
+// - สวมนาฬิกาข้อมือผู้ชายที่ข้อมือด้านซ้าย มีสายนาฬิกาสีดำชาร์โคลและหน้าปัดสี่เหลี่ยมสีเงินสไตล์สปอร์ต
+// - มือมีข้อต่อนิ้วครบ 5 นิ้ว ปรับท่ามือได้ 6 ท่าตามแบบ
+// - รองเท้าผ้าใบสีขาวพร้อมพื้นและรายละเอียดเชือก
+// ============================================================================
+
+class StylizedMaleCharacter {
+  constructor() {
+    this.root = new THREE.Group();
+    this.joints = {};
+    this.materials = {};
+    this.faceParts = {};
+    this.meshes = [];
+
+    this.animMode = 'walk'; // 'walk' | 'idle' | 'run' | 'ref'
+    this.walkSpeed = 1.0;
+    this.strideScale = 1.0;
+    this.armSwingScale = 1.0;
+    this.clockTime = 0;
+    this.currentExpression = 'neutral';
+    this.currentHandPose = 'relaxed';
+
+    this.initMaterials();
+    this.buildSkeletonAndMesh();
+    this.setExpression('neutral');
+    this.setHandPose('relaxed');
+  }
+
+  initMaterials() {
+    // โทนสีตรงตาม Reference Sheet พร้อม Flat Shading สไตล์ Low-Poly Faceted
+    this.materials.skin = new THREE.MeshStandardMaterial({
+      color: 0xf2c2a5,
+      roughness: 0.65,
+      metalness: 0.02,
+      flatShading: true
+    });
+
+    this.materials.skinBlush = new THREE.MeshStandardMaterial({
+      color: 0xe69f88,
+      roughness: 0.65,
+      metalness: 0.02,
+      flatShading: true
+    });
+
+    this.materials.hair = new THREE.MeshStandardMaterial({
+      color: 0x4b3024,
+      roughness: 0.72,
+      metalness: 0.05,
+      flatShading: true
+    });
+
+    this.materials.hairDark = new THREE.MeshStandardMaterial({
+      color: 0x382218,
+      roughness: 0.78,
+      metalness: 0.04,
+      flatShading: true
+    });
+
+    this.materials.whiteTop = new THREE.MeshStandardMaterial({
+      color: 0xf3f5f8,
+      roughness: 0.85,
+      metalness: 0.02,
+      flatShading: true
+    });
+
+    this.materials.blueJeans = new THREE.MeshStandardMaterial({
+      color: 0x24262b, // สียีนส์ดำฟอกถ่าน (Charcoal Black Jeans)
+      roughness: 0.8,
+      metalness: 0.04,
+      flatShading: true
+    });
+
+    this.materials.jeansDetail = new THREE.MeshStandardMaterial({
+      color: 0x6b6f75, // สีพับขากางเกงยีนส์ดำด้านในแบบเทาสว่าง (Light grey denim interior)
+      roughness: 0.85,
+      metalness: 0.03,
+      flatShading: true
+    });
+
+    this.materials.pantsDetail = new THREE.MeshStandardMaterial({
+      color: 0x121316,
+      roughness: 0.8,
+      metalness: 0.05,
+      flatShading: true
+    });
+
+    this.materials.shoeWhite = new THREE.MeshStandardMaterial({
+      color: 0xf4f5f7,
+      roughness: 0.55,
+      metalness: 0.05,
+      flatShading: true
+    });
+
+    this.materials.shoeSole = new THREE.MeshStandardMaterial({
+      color: 0xe2e4e8,
+      roughness: 0.65,
+      metalness: 0.02,
+      flatShading: true
+    });
+
+    this.materials.eyeWhite = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.25,
+      flatShading: false
+    });
+
+    this.materials.iris = new THREE.MeshStandardMaterial({
+      color: 0x3b2316,
+      roughness: 0.2,
+      flatShading: false
+    });
+
+    this.materials.pupil = new THREE.MeshBasicMaterial({
+      color: 0x120a06
+    });
+
+    this.materials.eyeHighlight = new THREE.MeshBasicMaterial({
+      color: 0xffffff
+    });
+
+    this.materials.brow = new THREE.MeshStandardMaterial({
+      color: 0x22120b,
+      roughness: 0.7,
+      flatShading: true
+    });
+
+    this.materials.lips = new THREE.MeshStandardMaterial({
+      color: 0xd16b62,
+      roughness: 0.5,
+      flatShading: true
+    });
+
+    this.materials.mouthInside = new THREE.MeshBasicMaterial({
+      color: 0x5e1c1c
+    });
+
+    this.materials.teeth = new THREE.MeshBasicMaterial({
+      color: 0xfafafa
+    });
+
+    this.materials.silver = new THREE.MeshStandardMaterial({
+      color: 0xb0b3b8,
+      roughness: 0.2,
+      metalness: 0.9,
+      flatShading: true
+    });
+
+    this.materials.darkWatchBand = new THREE.MeshStandardMaterial({
+      color: 0x2e3035,
+      roughness: 0.6,
+      flatShading: true
+    });
+  }
+
+  // Helper สร้างรูปทรงกระบอกหลายเหลี่ยมที่ปรับสัดส่วนแกน X / Z ได้อิสระ
+  createTaperedLimb(topRx, topRz, botRx, botRz, height, radialSegs, heightSegs, mat, shiftY = 0) {
+    const geo = new THREE.CylinderGeometry(1, 1, height, radialSegs, heightSegs);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      const t = (y + height / 2) / height; // 0 = ล่าง, 1 = บน
+      const rx = botRx + (topRx - botRx) * t;
+      const rz = botRz + (topRz - botRz) * t;
+      pos.setX(i, pos.getX(i) * rx);
+      pos.setZ(i, pos.getZ(i) * rz);
+      pos.setY(i, y + shiftY);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    this.meshes.push(mesh);
+    return mesh;
+  }
+
+  buildSkeletonAndMesh() {
+    // 1. ROOT & HIPS (สะโพก / เอวกางเกงยีนส์)
+    const hips = new THREE.Group();
+    hips.position.set(0, 0.96, 0);
+    this.root.add(hips);
+    this.joints.hips = hips;
+
+    // ขอบกางเกงยีนส์เอวปกติ
+    const waistband = this.createTaperedLimb(0.162, 0.132, 0.168, 0.138, 0.05, 10, 1, this.materials.blueJeans, 0.03);
+    hips.add(waistband);
+
+    // ช่วงสะโพกกางเกงยีนส์ (Pelvis Block)
+    const pelvisGeo = new THREE.CylinderGeometry(1, 1, 0.19, 10, 2);
+    const pPos = pelvisGeo.attributes.position;
+    for (let i = 0; i < pPos.count; i++) {
+      const y = pPos.getY(i);
+      const t = (y + 0.095) / 0.19; // 0 ล่าง, 1 บน
+      const rx = 0.190 - 0.022 * t;
+      const rz = 0.154 - 0.016 * t;
+      let zVal = pPos.getZ(i) * rz;
+      // ปั้นทรงสะโพกด้านหลังให้โค้งมนตามแผ่นภาพด้านข้างและด้านหลัง
+      if (zVal < 0 && t < 0.7) {
+        zVal -= 0.012 * (1 - Math.abs(t - 0.35) * 2);
+      }
+      pPos.setX(i, pPos.getX(i) * rx);
+      pPos.setZ(i, zVal);
+      pPos.setY(i, y - 0.065);
+    }
+    pelvisGeo.computeVertexNormals();
+    const pelvisMesh = new THREE.Mesh(pelvisGeo, this.materials.blueJeans);
+    pelvisMesh.castShadow = true;
+    pelvisMesh.receiveShadow = true;
+    hips.add(pelvisMesh);
+    this.meshes.push(pelvisMesh);
+
+    // สาบซิปกางเกงด้านหน้า (Front Fly Seam)
+    const flyGeo = new THREE.BoxGeometry(0.012, 0.13, 0.01);
+    const flyMesh = new THREE.Mesh(flyGeo, this.materials.pantsDetail);
+    flyMesh.position.set(0, -0.04, 0.118);
+    hips.add(flyMesh);
+
+    // กระเป๋าหลัง 2 ข้าง (Back Welt Pockets)
+    [-0.058, 0.058].forEach(xOff => {
+      const pocketGeo = new THREE.BoxGeometry(0.055, 0.012, 0.01);
+      const pocketMesh = new THREE.Mesh(pocketGeo, this.materials.pantsDetail);
+      pocketMesh.position.set(xOff, -0.02, -0.122);
+      pocketMesh.rotation.y = xOff > 0 ? -0.15 : 0.15;
+      hips.add(pocketMesh);
+    });
+
+    // 2. WAIST / MIDRIFF (ช่วงลำตัวด้านเอวที่เสื้อยืดสีขาวคลุมทับ)
+    const spine = new THREE.Group();
+    spine.position.set(0, 0.08, 0);
+    hips.add(spine);
+    this.joints.spine = spine;
+
+    const midriffMesh = this.createTaperedLimb(0.154, 0.124, 0.160, 0.130, 0.09, 10, 1, this.materials.whiteTop, 0.035);
+    spine.add(midriffMesh);
+
+    // 3. CHEST & WHITE T-SHIRT (ช่วงอกและตัวเสื้อสีขาว)
+    const chest = new THREE.Group();
+    chest.position.set(0, 0.075, 0);
+    spine.add(chest);
+    this.joints.chest = chest;
+
+    const torsoGeo = new THREE.CylinderGeometry(1, 1, 0.31, 10, 3);
+    const tPos = torsoGeo.attributes.position;
+    for (let i = 0; i < tPos.count; i++) {
+      const y = tPos.getY(i);
+      const t = (y + 0.155) / 0.31; // 0 ชายเสื้อ, 1 ไหล่
+      let rx = 0.154 + 0.038 * Math.sin(t * Math.PI * 0.85);
+      let rz = 0.124 + 0.025 * Math.sin(t * Math.PI * 0.85);
+      let z = tPos.getZ(i) * rz;
+      tPos.setX(i, tPos.getX(i) * rx);
+      tPos.setZ(i, z);
+      tPos.setY(i, y + 0.155);
+    }
+    torsoGeo.computeVertexNormals();
+    const topMesh = new THREE.Mesh(torsoGeo, this.materials.whiteTop);
+    topMesh.castShadow = true;
+    topMesh.receiveShadow = true;
+    chest.add(topMesh);
+    this.meshes.push(topMesh);
+
+    // คอเสื้อกลมและผิวช่วงคอ
+    const collarSkin = this.createTaperedLimb(0.056, 0.052, 0.072, 0.062, 0.035, 10, 1, this.materials.skin, 0.315);
+    chest.add(collarSkin);
+
+    // 4. NECK & HEAD (คอและศีรษะ)
+    const neck = new THREE.Group();
+    neck.position.set(0, 0.32, 0);
+    chest.add(neck);
+    this.joints.neck = neck;
+
+    const neckMesh = this.createTaperedLimb(0.048, 0.048, 0.055, 0.054, 0.085, 10, 1, this.materials.skin, 0.035);
+    neck.add(neckMesh);
+
+    const head = new THREE.Group();
+    head.position.set(0, 0.075, 0);
+    neck.add(head);
+    this.joints.head = head;
+
+    this.buildHeadAndFace(head);
+    this.buildHair(head);
+
+    // 5. ARMS & HANDS (แขนซ้าย-ขวา และมือพร้อมนิ้วทั้ง 5)
+    this.buildArm('L', 1, chest);
+    this.buildArm('R', -1, chest);
+
+    // 6. LEGS & SNEAKERS (ขาซ้าย-ขวา กางเกงยีนส์พับขา และรองเท้าผ้าใบ)
+    this.buildLeg('L', 1, hips);
+    this.buildLeg('R', -1, hips);
+  }
+
+  buildHeadAndFace(headGroup) {
+    // รูปทรงศีรษะแบบ Stylized Low-Poly มีแก้มและคางมนได้สัดส่วนตาม Reference
+    const headGeo = new THREE.IcosahedronGeometry(0.138, 2);
+    const hPos = headGeo.attributes.position;
+    for (let i = 0; i < hPos.count; i++) {
+      let x = hPos.getX(i);
+      let y = hPos.getY(i);
+      let z = hPos.getZ(i);
+
+      // ปรับสัดส่วนใบหน้า
+      y *= 1.14;
+      x *= 0.94;
+      z *= 0.98;
+
+      // สอบช่วงกรามและคางลงอย่างนุ่มนวล
+      if (y < 0) {
+        const jawT = Math.min(1, Math.abs(y) / 0.15);
+        x *= (1 - 0.26 * jawT);
+        if (z > 0) {
+          z *= (1 - 0.14 * jawT);
+        }
+      }
+      // ทำให้ใบหน้าด้านหน้าแบนลงเล็กน้อยเพื่อให้วางตา จมูก ปาก ได้คมชัดเหมือนแบบ
+      if (z > 0.075) {
+        z = 0.075 + (z - 0.075) * 0.55;
+      }
+
+      hPos.setXYZ(i, x, y + 0.115, z);
+    }
+    headGeo.computeVertexNormals();
+    const headMesh = new THREE.Mesh(headGeo, this.materials.skin);
+    headMesh.castShadow = true;
+    headMesh.receiveShadow = true;
+    headGroup.add(headMesh);
+    this.meshes.push(headMesh);
+
+    // ใบหูซ้าย-ขวา พร้อมต่างหูห่วงสีเงิน (Silver hoop earrings)
+    [-1, 1].forEach(side => {
+      const earGeo = new THREE.BoxGeometry(0.022, 0.048, 0.028);
+      const earMesh = new THREE.Mesh(earGeo, this.materials.skin);
+      earMesh.position.set(side * 0.124, 0.105, -0.005);
+      earMesh.rotation.z = side * -0.12;
+      headGroup.add(earMesh);
+      this.meshes.push(earMesh);
+
+      // ต่างหูห่วงสีเงิน (Silver Hoop Earrings) ตามแบบ
+      const earringGeo = new THREE.TorusGeometry(0.012, 0.003, 4, 8);
+      const earring = new THREE.Mesh(earringGeo, this.materials.silver);
+      earring.position.set(side * 0.124, 0.076, -0.005);
+      earring.rotation.y = Math.PI / 2;
+      headGroup.add(earring);
+      this.meshes.push(earring);
+    });
+
+    // จมูกแบบ Faceted Low-Poly
+    const noseGeo = new THREE.ConeGeometry(0.019, 0.044, 4);
+    const noseMesh = new THREE.Mesh(noseGeo, this.materials.skin);
+    noseMesh.position.set(0, 0.102, 0.124);
+    noseMesh.rotation.x = Math.PI * 0.38;
+    noseMesh.rotation.y = Math.PI * 0.25;
+    headGroup.add(noseMesh);
+    this.meshes.push(noseMesh);
+
+    // แก้มอมชมพูระเรื่อ (Cheek Blush)
+    [-1, 1].forEach(side => {
+      const cheekGeo = new THREE.CircleGeometry(0.022, 6);
+      const cheekMesh = new THREE.Mesh(cheekGeo, this.materials.skinBlush);
+      cheekMesh.position.set(side * 0.068, 0.088, 0.111);
+      cheekMesh.rotation.y = side * 0.38;
+      headGroup.add(cheekMesh);
+    });
+
+    // สร้างชุดดวงตา คิ้ว และปาก สำหรับสลับสีหน้า 6 แบบ
+    this.faceParts.brows = {};
+    this.faceParts.eyesOpen = {};
+    this.faceParts.eyesHappy = {};
+
+    ['L', 'R'].forEach(sideKey => {
+      const s = sideKey === 'L' ? 1 : -1;
+
+      // คิ้ว
+      const browGroup = new THREE.Group();
+      browGroup.position.set(s * 0.048, 0.154, 0.115);
+      const browGeo = new THREE.BoxGeometry(0.044, 0.009, 0.012);
+      const browMesh = new THREE.Mesh(browGeo, this.materials.brow);
+      browGroup.add(browMesh);
+      headGroup.add(browGroup);
+      this.faceParts.brows[sideKey] = browGroup;
+
+      // ดวงตาปกติ (Open Eye)
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(s * 0.048, 0.122, 0.112);
+      eyeGroup.rotation.y = s * 0.18;
+
+      const scleraGeo = new THREE.SphereGeometry(0.022, 12, 10);
+      scleraGeo.scale(1.15, 0.92, 0.45);
+      const scleraMesh = new THREE.Mesh(scleraGeo, this.materials.eyeWhite);
+      eyeGroup.add(scleraMesh);
+
+      const irisGeo = new THREE.SphereGeometry(0.0145, 12, 10);
+      irisGeo.scale(1.0, 1.0, 0.45);
+      const irisMesh = new THREE.Mesh(irisGeo, this.materials.iris);
+      irisMesh.position.set(0, 0, 0.006);
+      eyeGroup.add(irisMesh);
+
+      const pupilGeo = new THREE.SphereGeometry(0.008, 10, 8);
+      pupilGeo.scale(1.0, 1.0, 0.4);
+      const pupilMesh = new THREE.Mesh(pupilGeo, this.materials.pupil);
+      pupilMesh.position.set(0, 0, 0.010);
+      eyeGroup.add(pupilMesh);
+
+      const hiGeo = new THREE.SphereGeometry(0.004, 6, 6);
+      const hiMesh = new THREE.Mesh(hiGeo, this.materials.eyeHighlight);
+      hiMesh.position.set(s * 0.005, 0.005, 0.013);
+      eyeGroup.add(hiMesh);
+
+      // ขอบตาสีเข้มด้านบน (Upper Eyelash Line)
+      const lashGeo = new THREE.BoxGeometry(0.046, 0.007, 0.012);
+      const lashMesh = new THREE.Mesh(lashGeo, this.materials.hairDark);
+      lashMesh.position.set(0, 0.014, 0.006);
+      lashMesh.rotation.z = s * -0.08;
+      eyeGroup.add(lashMesh);
+
+      headGroup.add(eyeGroup);
+      this.faceParts.eyesOpen[sideKey] = eyeGroup;
+
+      // ตาหยีโค้งเมื่อหัวเราะ (Happy Closed Arc Eye - สำหรับสีหน้าที่ 3)
+      const happyEyeGroup = new THREE.Group();
+      happyEyeGroup.position.set(s * 0.048, 0.122, 0.118);
+      happyEyeGroup.rotation.y = s * 0.18;
+      const arcSeg1 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.008), this.materials.hairDark);
+      arcSeg1.position.set(-0.008, 0.002, 0);
+      arcSeg1.rotation.z = 0.35;
+      const arcSeg2 = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.007, 0.008), this.materials.hairDark);
+      arcSeg2.position.set(0.008, 0.002, 0);
+      arcSeg2.rotation.z = -0.35;
+      happyEyeGroup.add(arcSeg1, arcSeg2);
+      happyEyeGroup.visible = false;
+      headGroup.add(happyEyeGroup);
+      this.faceParts.eyesHappy[sideKey] = happyEyeGroup;
+    });
+
+    // สร้างกลุ่มปากสำหรับสีหน้าทั้ง 6 แบบ
+    const mouthRoot = new THREE.Group();
+    mouthRoot.position.set(0, 0.064, 0.118);
+    headGroup.add(mouthRoot);
+    this.faceParts.mouthRoot = mouthRoot;
+
+    // 1. Neutral / Soft Smile
+    const mNeutral = new THREE.Group();
+    const lipCenter = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.009, 0.01), this.materials.lips);
+    const lipCornerL = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.007, 0.01), this.materials.lips);
+    lipCornerL.position.set(0.02, 0.002, -0.002);
+    lipCornerL.rotation.z = 0.25;
+    const lipCornerR = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.007, 0.01), this.materials.lips);
+    lipCornerR.position.set(-0.02, 0.002, -0.002);
+    lipCornerR.rotation.z = -0.25;
+    mNeutral.add(lipCenter, lipCornerL, lipCornerR);
+    mouthRoot.add(mNeutral);
+    this.faceParts.mouthNeutral = mNeutral;
+
+    // 2. Sweet Smile
+    const mSmile = new THREE.Group();
+    const smCenter = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.010, 0.01), this.materials.lips);
+    const smL = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.008, 0.01), this.materials.lips);
+    smL.position.set(0.024, 0.005, -0.003);
+    smL.rotation.z = 0.45;
+    const smR = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.008, 0.01), this.materials.lips);
+    smR.position.set(-0.024, 0.005, -0.003);
+    smR.rotation.z = -0.45;
+    mSmile.add(smCenter, smL, smR);
+    mouthRoot.add(mSmile);
+    this.faceParts.mouthSmile = mSmile;
+
+    // 3 & 6. Open Laugh / Big Grin (มีฟันบนและช่องปากด้านในตามแบบ)
+    const mOpenSmile = new THREE.Group();
+    const openBg = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.026, 0.008), this.materials.mouthInside);
+    const upperTeeth = new THREE.Mesh(new THREE.BoxGeometry(0.046, 0.009, 0.01), this.materials.teeth);
+    upperTeeth.position.set(0, 0.007, 0.001);
+    const lowerLip = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.007, 0.011), this.materials.lips);
+    lowerLip.position.set(0, -0.012, 0.001);
+    mOpenSmile.add(openBg, upperTeeth, lowerLip);
+    mouthRoot.add(mOpenSmile);
+    this.faceParts.mouthOpenSmile = mOpenSmile;
+
+    // 4. Surprised O-Mouth
+    const mSurprised = new THREE.Group();
+    const oOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.01, 8), this.materials.lips);
+    oOuter.rotation.x = Math.PI / 2;
+    const oInner = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.012, 8), this.materials.mouthInside);
+    oInner.rotation.x = Math.PI / 2;
+    mSurprised.add(oOuter, oInner);
+    mouthRoot.add(mSurprised);
+    this.faceParts.mouthSurprised = mSurprised;
+
+    // 5. Sad / Worried Frown
+    const mSad = new THREE.Group();
+    const sadCenter = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.008, 0.01), this.materials.lips);
+    sadCenter.position.set(0, 0.003, 0);
+    const sadL = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.007, 0.01), this.materials.lips);
+    sadL.position.set(0.018, -0.002, -0.002);
+    sadL.rotation.z = -0.4;
+    const sadR = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.007, 0.01), this.materials.lips);
+    sadR.position.set(-0.018, -0.002, -0.002);
+    sadR.rotation.z = 0.4;
+    mSad.add(sadCenter, sadL, sadR);
+    mouthRoot.add(mSad);
+    this.faceParts.mouthSad = mSad;
+
+    // แว่นตาผู้ชาย (Thin Metallic Glasses)
+    this.buildGlasses(headGroup);
+  }
+
+  buildGlasses(headGroup) {
+    const glassesGroup = new THREE.Group();
+    glassesGroup.position.set(0, 0.118, 0.12);
+    headGroup.add(glassesGroup);
+
+    const frameMat = this.materials.silver;
+
+    // กรอบแว่นตาสีเงินสไตล์โลหะบางทรงเหลี่ยมมนตาม Reference
+    [-1, 1].forEach(side => {
+      const ringGeo = new THREE.TorusGeometry(0.034, 0.004, 4, 12);
+      const ring = new THREE.Mesh(ringGeo, frameMat);
+      ring.position.set(side * 0.046, 0, 0);
+      glassesGroup.add(ring);
+      this.meshes.push(ring);
+    });
+
+    // สะพานแว่น (Bridge)
+    const bridgeGeo = new THREE.BoxGeometry(0.03, 0.005, 0.005);
+    const bridge = new THREE.Mesh(bridgeGeo, frameMat);
+    bridge.position.set(0, 0, 0.002);
+    glassesGroup.add(bridge);
+    this.meshes.push(bridge);
+
+    // ขาแว่นตาด้านข้างเกาะใบหู (Temples)
+    [-1, 1].forEach(side => {
+      const templeGeo = new THREE.BoxGeometry(0.004, 0.004, 0.135);
+      const temple = new THREE.Mesh(templeGeo, frameMat);
+      temple.position.set(side * 0.082, 0.006, -0.065);
+      temple.rotation.y = side * -0.04;
+      glassesGroup.add(temple);
+      this.meshes.push(temple);
+    });
+  }
+
+  buildHair(headGroup) {
+    const hairGroup = new THREE.Group();
+    headGroup.add(hairGroup);
+
+    // ทรงผมผู้ชายตามแบบ Reference Sheet: ผมสั้นซอยเป็นระเบียบแต่มีความ Messy ลอนแหลมด้านบนและด้านข้าง
+    // กะโหลกผมด้านบน (Crown Cap)
+    const capGeo = new THREE.IcosahedronGeometry(0.146, 2);
+    const cPos = capGeo.attributes.position;
+    for (let i = 0; i < cPos.count; i++) {
+      let x = cPos.getX(i);
+      let y = cPos.getY(i);
+      let z = cPos.getZ(i);
+      if (y < -0.03) y = -0.03;
+      cPos.setXYZ(i, x * 1.05, y * 1.06 + 0.132, z * 1.05 - 0.005);
+    }
+    capGeo.computeVertexNormals();
+    const capMesh = new THREE.Mesh(capGeo, this.materials.hair);
+    capMesh.castShadow = true;
+    hairGroup.add(capMesh);
+    this.meshes.push(capMesh);
+
+    // ช่อผมแหลมด้านบนและปอยผมด้านหน้า (Spiky Layered Strands)
+    const spikeConfigs = [
+      // หน้าผาก / หน้าม้าปัดข้างขวา - ปรับให้สั้นลงไม่บังตา
+      { x: -0.045, y: 0.208, z: 0.118, rx: 0.15, ry: 0.2, rz: 0.35, w: 0.032, h: 0.035 },
+      { x: -0.015, y: 0.214, z: 0.124, rx: 0.05, ry: 0.0, rz: 0.15, w: 0.034, h: 0.038 },
+      { x:  0.022, y: 0.212, z: 0.122, rx: 0.08, ry: -0.2, rz: -0.25, w: 0.035, h: 0.040 },
+      { x:  0.055, y: 0.205, z: 0.116, rx: 0.18, ry: -0.4, rz: -0.55, w: 0.030, h: 0.032 },
+      
+      // ช่อผมชี้ด้านบนกึ่งกลาง (Messy top spikes)
+      { x: -0.025, y: 0.252, z: 0.042, rx: -0.15, ry: 0.1, rz: 0.15, w: 0.035, h: 0.048 },
+      { x:  0.025, y: 0.254, z: 0.028, rx: -0.25, ry: -0.1, rz: -0.25, w: 0.038, h: 0.052 },
+      { x: -0.055, y: 0.245, z: -0.012, rx: -0.35, ry: 0.3, rz: 0.38, w: 0.032, h: 0.045 },
+      { x:  0.055, y: 0.242, z: -0.008, rx: -0.35, ry: -0.3, rz: -0.38, w: 0.032, h: 0.045 }
+    ];
+
+    spikeConfigs.forEach(s => {
+      const sGeo = new THREE.ConeGeometry(s.w, s.h, 4);
+      const sMesh = new THREE.Mesh(sGeo, this.materials.hair);
+      sMesh.position.set(s.x, s.y, s.z);
+      sMesh.rotation.x = Math.PI + s.rx;
+      sMesh.rotation.y = s.ry;
+      sMesh.rotation.z = s.rz;
+      hairGroup.add(sMesh);
+      this.meshes.push(sMesh);
+    });
+
+    // ปอยจอนผมด้านข้างหู (Sideburns)
+    [-1, 1].forEach(side => {
+      const sideburnGeo = new THREE.ConeGeometry(0.018, 0.088, 4);
+      const sideburn = new THREE.Mesh(sideburnGeo, this.materials.hair);
+      sideburn.position.set(side * 0.126, 0.118, 0.025);
+      sideburn.rotation.x = Math.PI + 0.15;
+      sideburn.rotation.z = side * 0.1;
+      hairGroup.add(sideburn);
+      this.meshes.push(sideburn);
+    });
+
+    // ผมท้ายทอยด้านหลังตัดสั้นเกรียนสไตล์ Two-Block / Undercut (Short cropped back hair)
+    const backSpecs = [
+      { x: -0.065, y: 0.078, z: -0.112, r: 0.032, h: 0.045 },
+      { x:  0.000, y: 0.072, z: -0.118, r: 0.035, h: 0.050 },
+      { x:  0.065, y: 0.078, z: -0.112, r: 0.032, h: 0.045 }
+    ];
+    backSpecs.forEach(b => {
+      const bGeo = new THREE.CylinderGeometry(b.r, b.r * 0.45, b.h, 5, 2);
+      const bMesh = new THREE.Mesh(bGeo, this.materials.hairDark);
+      bMesh.position.set(b.x, b.y, b.z);
+      bMesh.rotation.x = 0.22;
+      bMesh.castShadow = true;
+      hairGroup.add(bMesh);
+      this.meshes.push(bMesh);
+    });
+  }
+
+  buildArm(sideKey, sideSign, chestGroup) {
+    // หัวไหล่
+    const shoulder = new THREE.Group();
+    shoulder.position.set(sideSign * 0.23, 0.26, 0);
+    chestGroup.add(shoulder);
+    this.joints['shoulder' + sideKey] = shoulder;
+
+    // แขนเสื้อยืดสั้นสีขาว (White Short Sleeve)
+    const sleeveMesh = this.createTaperedLimb(0.052, 0.052, 0.048, 0.048, 0.115, 8, 1, this.materials.whiteTop, -0.045);
+    sleeveMesh.rotation.z = sideSign * 0.05;
+    shoulder.add(sleeveMesh);
+
+    // ต้นแขนส่วนผิว (Upper Arm Skin)
+    const upperArmMesh = this.createTaperedLimb(0.043, 0.043, 0.036, 0.036, 0.135, 8, 1, this.materials.skin, -0.155);
+    shoulder.add(upperArmMesh);
+
+    // ข้อศอก (Elbow Joint)
+    const elbow = new THREE.Group();
+    elbow.position.set(0, -0.22, 0);
+    shoulder.add(elbow);
+    this.joints['elbow' + sideKey] = elbow;
+
+    // ปลายแขน (Forearm)
+    const forearmMesh = this.createTaperedLimb(0.036, 0.035, 0.027, 0.024, 0.21, 8, 1, this.materials.skin, -0.105);
+    elbow.add(forearmMesh);
+
+    // ข้อมือและมือพร้อมนิ้วทั้ง 5 ตาม Reference Sheet
+    const wrist = new THREE.Group();
+    wrist.position.set(0, -0.21, 0);
+    elbow.add(wrist);
+    this.joints['wrist' + sideKey] = wrist;
+
+    // ฝ่ามือ (Palm)
+    const palmGeo = new THREE.BoxGeometry(0.024, 0.058, 0.052);
+    const palmMesh = new THREE.Mesh(palmGeo, this.materials.skin);
+    palmMesh.position.set(0, -0.028, 0.004);
+    palmMesh.castShadow = true;
+    wrist.add(palmMesh);
+    this.meshes.push(palmMesh);
+
+    // นาฬิกาข้อมือเฉพาะข้างซ้าย (Wristwatch for Left Arm)
+    if (sideKey === 'L') {
+      const watchGroup = new THREE.Group();
+      watchGroup.position.set(0, 0.012, 0);
+      wrist.add(watchGroup);
+
+      // สายนาฬิกา (Band)
+      const bandGeo = new THREE.CylinderGeometry(0.029, 0.029, 0.012, 8, 1, true);
+      const band = new THREE.Mesh(bandGeo, this.materials.darkWatchBand);
+      band.rotation.x = Math.PI / 2;
+      watchGroup.add(band);
+      this.meshes.push(band);
+
+      // หน้าปัดนาฬิกา (Face)
+      const faceGeo = new THREE.BoxGeometry(0.012, 0.018, 0.018);
+      const faceMesh = new THREE.Mesh(faceGeo, this.materials.silver);
+      faceMesh.position.set(sideSign * 0.025, 0, 0);
+      watchGroup.add(faceMesh);
+      this.meshes.push(faceMesh);
+    }
+
+    // นิ้วหัวแม่มือ (Thumb)
+    const thumbPivot = new THREE.Group();
+    thumbPivot.position.set(sideSign * 0.006, -0.022, 0.028);
+    wrist.add(thumbPivot);
+    const thumbProx = this.createTaperedLimb(0.0085, 0.0085, 0.007, 0.007, 0.026, 6, 1, this.materials.skin, -0.013);
+    thumbPivot.add(thumbProx);
+    const thumbTipPivot = new THREE.Group();
+    thumbTipPivot.position.set(0, -0.026, 0);
+    thumbPivot.add(thumbTipPivot);
+    const thumbDist = this.createTaperedLimb(0.007, 0.007, 0.0055, 0.0055, 0.022, 6, 1, this.materials.skin, -0.011);
+    thumbTipPivot.add(thumbDist);
+
+    // นิ้วชี้ กลาง นาง ก้อย (4 Fingers)
+    const fingerSpecs = [
+      { name: 'index',  z:  0.020, len1: 0.028, len2: 0.024, r: 0.0068 },
+      { name: 'middle', z:  0.007, len1: 0.031, len2: 0.026, r: 0.0070 },
+      { name: 'ring',   z: -0.006, len1: 0.028, len2: 0.024, r: 0.0066 },
+      { name: 'pinky',  z: -0.019, len1: 0.023, len2: 0.019, r: 0.0058 }
+    ];
+
+    this.joints['fingers' + sideKey] = {
+      thumbBase: thumbPivot,
+      thumbTip: thumbTipPivot
+    };
+
+    fingerSpecs.forEach(f => {
+      const fBase = new THREE.Group();
+      fBase.position.set(0, -0.056, f.z);
+      wrist.add(fBase);
+      const m1 = this.createTaperedLimb(f.r, f.r, f.r * 0.86, f.r * 0.86, f.len1, 6, 1, this.materials.skin, -f.len1 / 2);
+      fBase.add(m1);
+
+      const fMid = new THREE.Group();
+      fMid.position.set(0, -f.len1, 0);
+      fBase.add(fMid);
+      const m2 = this.createTaperedLimb(f.r * 0.86, f.r * 0.86, f.r * 0.68, f.r * 0.68, f.len2, 6, 1, this.materials.skin, -f.len2 / 2);
+      fMid.add(m2);
+
+      this.joints['fingers' + sideKey][f.name + 'Base'] = fBase;
+      this.joints['fingers' + sideKey][f.name + 'Mid'] = fMid;
+    });
+  }
+
+  buildLeg(sideKey, sideSign, hipsGroup) {
+    // ข้อต่อต้นขา (Thigh / Hip Joint)
+    const thigh = new THREE.Group();
+    thigh.position.set(sideSign * 0.082, -0.12, 0);
+    hipsGroup.add(thigh);
+    this.joints['thigh' + sideKey] = thigh;
+
+    // กางเกงยีนส์ช่วงต้นขา (Upper Jeans Leg) พร้อมสันจีบหน้าแบบ Faceted
+    const upperLegMesh = this.createTaperedLimb(
+      0.078, 0.082, 0.068, 0.072, 0.40, 8, 2, 
+      this.materials.blueJeans, 
+      -0.19
+    );
+    thigh.add(upperLegMesh);
+
+    // ข้อเข่า (Knee Joint)
+    const knee = new THREE.Group();
+    knee.position.set(0, -0.38, 0);
+    thigh.add(knee);
+    this.joints['knee' + sideKey] = knee;
+
+    // กางเกงยีนส์ช่วงหน้าแข้ง ทรงกระบอกปล่อยปลายบานเล็กน้อย
+    const lowerLegMesh = this.createTaperedLimb(
+      0.068, 0.072, 0.082, 0.088, 0.42, 8, 2, 
+      this.materials.blueJeans, 
+      -0.20
+    );
+    knee.add(lowerLegMesh);
+
+    // พับขากางเกงยีนส์สีสว่าง (Jeans Cuff)
+    const cuffMesh = this.createTaperedLimb(
+      0.083, 0.089, 0.083, 0.089, 0.035, 8, 1, 
+      this.materials.jeansDetail, -0.395
+    );
+    knee.add(cuffMesh);
+
+    // ข้อเท้าและรองเท้าผ้าใบสีขาว (Ankle & White Sneaker)
+    const ankle = new THREE.Group();
+    ankle.position.set(0, -0.41, 0);
+    knee.add(ankle);
+    this.joints['ankle' + sideKey] = ankle;
+
+    // ตัวรองเท้าผ้าใบสีขาว (Sneaker Upper)
+    const shoeGroup = new THREE.Group();
+    ankle.add(shoeGroup);
+
+    const upperShoeGeo = new THREE.BoxGeometry(0.094, 0.056, 0.195);
+    const uPos = upperShoeGeo.attributes.position;
+    for (let i = 0; i < uPos.count; i++) {
+      let x = uPos.getX(i);
+      let y = uPos.getY(i);
+      let z = uPos.getZ(i);
+      // มนหัวรองเท้าด้านหน้า
+      if (z > 0.03 && y > 0) {
+        y -= (z - 0.03) * 0.22;
+        x *= 0.88;
+      }
+      uPos.setXYZ(i, x, y, z);
+    }
+    upperShoeGeo.computeVertexNormals();
+    const upperShoeMesh = new THREE.Mesh(upperShoeGeo, this.materials.shoeWhite);
+    upperShoeMesh.position.set(0, -0.025, 0.038);
+    upperShoeMesh.castShadow = true;
+    upperShoeMesh.receiveShadow = true;
+    shoeGroup.add(upperShoeMesh);
+    this.meshes.push(upperShoeMesh);
+
+    // พื้นรองเท้า (Flat Platform Sole)
+    const soleGeo = new THREE.BoxGeometry(0.098, 0.022, 0.204);
+    const soleMesh = new THREE.Mesh(soleGeo, this.materials.shoeSole);
+    soleMesh.position.set(0, -0.054, 0.038);
+    soleMesh.castShadow = true;
+    soleMesh.receiveShadow = true;
+    shoeGroup.add(soleMesh);
+    this.meshes.push(soleMesh);
+
+    // เชือกรองเท้าด้านบน 3 แถบ (Shoe Laces)
+    [0.045, 0.068, 0.090].forEach(zLace => {
+      const laceGeo = new THREE.BoxGeometry(0.052, 0.008, 0.010);
+      const laceMesh = new THREE.Mesh(laceGeo, this.materials.shoeWhite);
+      laceMesh.position.set(0, 0.003, zLace);
+      shoeGroup.add(laceMesh);
+    });
+  }
+
+  // เปลี่ยนสีหน้าทั้ง 6 แบบตามแผ่น Reference Sheet
+  setExpression(expName) {
+    this.currentExpression = expName;
+    const { brows, eyesOpen, eyesHappy, mouthNeutral, mouthSmile, mouthOpenSmile, mouthSurprised, mouthSad } = this.faceParts;
+
+    // ซ่อนปากทั้งหมดก่อน
+    mouthNeutral.visible = false;
+    mouthSmile.visible = false;
+    mouthOpenSmile.visible = false;
+    mouthSurprised.visible = false;
+    mouthSad.visible = false;
+
+    // รีเซ็ตดวงตาและคิ้ว
+    ['L', 'R'].forEach(k => {
+      const s = k === 'L' ? 1 : -1;
+      eyesOpen[k].visible = true;
+      eyesOpen[k].scale.set(1, 1, 1);
+      eyesHappy[k].visible = false;
+      brows[k].position.y = 0.154;
+      brows[k].rotation.z = s * -0.04;
+    });
+
+    if (expName === 'neutral') {
+      // 1. ปกติอมยิ้ม
+      mouthNeutral.visible = true;
+    } else if (expName === 'smile') {
+      // 2. ยิ้มหวาน
+      mouthSmile.visible = true;
+      ['L', 'R'].forEach(k => {
+        brows[k].position.y = 0.157;
+      });
+    } else if (expName === 'laugh') {
+      // 3. หัวเราะตาหยีโค้ง ปากอ้าเห็นฟัน
+      mouthOpenSmile.visible = true;
+      ['L', 'R'].forEach(k => {
+        eyesOpen[k].visible = false;
+        eyesHappy[k].visible = true;
+        brows[k].position.y = 0.159;
+      });
+    } else if (expName === 'surprised') {
+      // 4. ตกใจ คิ้วเลิกสูง ปากกลม O
+      mouthSurprised.visible = true;
+      ['L', 'R'].forEach(k => {
+        eyesOpen[k].scale.set(1.12, 1.18, 1);
+        brows[k].position.y = 0.166;
+        brows[k].rotation.z = 0;
+      });
+    } else if (expName === 'sad') {
+      // 5. เศร้า / กังวล คิ้วลู่ลง ปากคว่ำ
+      mouthSad.visible = true;
+      ['L', 'R'].forEach(k => {
+        const s = k === 'L' ? 1 : -1;
+        brows[k].position.y = 0.152;
+        brows[k].rotation.z = s * 0.28;
+      });
+    } else if (expName === 'grin') {
+      // 6. ยิ้มกว้างร่าเริง ตาเปิดสดใส ปากอ้าเห็นฟัน
+      mouthOpenSmile.visible = true;
+      ['L', 'R'].forEach(k => {
+        const s = k === 'L' ? 1 : -1;
+        brows[k].position.y = 0.158;
+        brows[k].rotation.z = s * -0.08;
+      });
+    }
+  }
+
+  // เปลี่ยนท่ามือตามแผ่น Reference Sheet
+  setHandPose(poseName) {
+    this.currentHandPose = poseName;
+    ['L', 'R'].forEach(sideKey => {
+      const s = sideKey === 'L' ? 1 : -1;
+      const fg = this.joints['fingers' + sideKey];
+      const names = ['index', 'middle', 'ring', 'pinky'];
+
+      // Reset
+      fg.thumbBase.rotation.set(0, 0, 0);
+      fg.thumbTip.rotation.set(0, 0, 0);
+      names.forEach(n => {
+        fg[n + 'Base'].rotation.set(0, 0, 0);
+        fg[n + 'Mid'].rotation.set(0, 0, 0);
+      });
+
+      if (poseName === 'relaxed') {
+        fg.thumbBase.rotation.z = s * -0.25;
+        fg.thumbBase.rotation.x = 0.2;
+        names.forEach((n, idx) => {
+          const curl = 0.22 + idx * 0.06;
+          fg[n + 'Base'].rotation.z = s * -curl;
+          fg[n + 'Mid'].rotation.z = s * -(curl * 1.1);
+        });
+      } else if (poseName === 'open') {
+        // แบมือ 5 นิ้วกางออก
+        fg.thumbBase.rotation.x = 0.55;
+        fg.thumbBase.rotation.z = s * 0.35;
+        const spreads = [0.22, 0.06, -0.08, -0.24];
+        names.forEach((n, idx) => {
+          fg[n + 'Base'].rotation.x = spreads[idx];
+        });
+      } else if (poseName === 'fist') {
+        // กำหมัด
+        fg.thumbBase.rotation.z = s * -0.85;
+        fg.thumbBase.rotation.x = -0.35;
+        fg.thumbTip.rotation.z = s * -0.7;
+        names.forEach(n => {
+          fg[n + 'Base'].rotation.z = s * -1.45;
+          fg[n + 'Mid'].rotation.z = s * -1.55;
+        });
+      } else if (poseName === 'point') {
+        // ชี้นิ้วชี้ นิ้วอื่นกำ
+        fg.thumbBase.rotation.z = s * -0.75;
+        names.forEach(n => {
+          if (n === 'index') {
+            fg[n + 'Base'].rotation.z = 0;
+            fg[n + 'Mid'].rotation.z = 0;
+          } else {
+            fg[n + 'Base'].rotation.z = s * -1.4;
+            fg[n + 'Mid'].rotation.z = s * -1.5;
+          }
+        });
+      } else if (poseName === 'thumb') {
+        // ชูนิ้วโป้ง (Thumbs Up)
+        fg.thumbBase.rotation.x = 0.85;
+        fg.thumbBase.rotation.z = s * 0.45;
+        names.forEach(n => {
+          fg[n + 'Base'].rotation.z = s * -1.45;
+          fg[n + 'Mid'].rotation.z = s * -1.55;
+        });
+      } else if (poseName === 'flat') {
+        // มือเรียบชิดติดกัน
+        fg.thumbBase.rotation.x = 0.15;
+        names.forEach(n => {
+          fg[n + 'Base'].rotation.set(0, 0, 0);
+          fg[n + 'Mid'].rotation.set(0, 0, 0);
+        });
+      }
+    });
+  }
+
+  // ระบบคำนวณแอนิเมชันการเดิน (Walk Cycle), วิ่งเหยาะ, ยืนหายใจ และ A-Pose ตามแบบ
+  updateAnimation(dt) {
+    this.clockTime += dt * this.walkSpeed;
+    const j = this.joints;
+
+    if (this.animMode === 'ref') {
+      // ท่ายืน A-Pose ตรงตามแผ่น Reference Sheet
+      j.hips.position.set(0, 0.96, 0);
+      j.hips.rotation.set(0, 0, 0);
+      j.spine.rotation.set(0, 0, 0);
+      j.chest.rotation.set(0, 0, 0);
+      j.head.rotation.set(0, 0, 0);
+
+      j.shoulderL.rotation.set(0, 0, -0.05);
+      j.shoulderR.rotation.set(0, 0, 0.05);
+      j.elbowL.rotation.set(-0.08, 0, 0);
+      j.elbowR.rotation.set(-0.08, 0, 0);
+
+      j.thighL.rotation.set(0, 0, -0.02);
+      j.thighR.rotation.set(0, 0, 0.02);
+      j.kneeL.rotation.set(0, 0, 0);
+      j.kneeR.rotation.set(0, 0, 0);
+      j.ankleL.rotation.set(0, 0, 0);
+      j.ankleR.rotation.set(0, 0, 0);
+      return;
+    }
+
+    if (this.animMode === 'idle') {
+      const t = this.clockTime * 2.2;
+      j.hips.position.set(0, 0.96 + Math.sin(t) * 0.006, 0);
+      j.hips.rotation.set(0, Math.sin(t * 0.5) * 0.03, Math.cos(t * 0.5) * 0.015);
+      j.chest.rotation.set(Math.sin(t) * 0.02, -Math.sin(t * 0.5) * 0.02, 0);
+      j.head.rotation.set(Math.sin(t - 0.5) * 0.025, Math.sin(t * 0.35) * 0.05, 0);
+
+      j.shoulderL.rotation.set(Math.sin(t) * 0.03, 0, -0.05 - Math.sin(t) * 0.015);
+      j.shoulderR.rotation.set(-Math.sin(t) * 0.03, 0, 0.05 + Math.sin(t) * 0.015);
+      j.elbowL.rotation.set(-0.15, 0, 0);
+      j.elbowR.rotation.set(-0.15, 0, 0);
+
+      j.thighL.rotation.set(0, 0, -0.015);
+      j.thighR.rotation.set(0, 0, 0.015);
+      j.kneeL.rotation.set(0.03, 0, 0);
+      j.kneeR.rotation.set(0.03, 0, 0);
+      j.ankleL.rotation.set(0, 0, 0);
+      j.ankleR.rotation.set(0, 0, 0);
+      return;
+    }
+
+    // WALK CYCLE & JOG/RUN CYCLE (อ้างอิงลำดับการงอเข่าและก้าวขาในมุมขวาล่างของแผ่นแบบ)
+    const isRun = this.animMode === 'run';
+    const freq = isRun ? 7.2 : 4.6;
+    const phase = this.clockTime * freq;
+    const stride = this.strideScale * (isRun ? 1.35 : 1.0);
+    const armSwing = this.armSwingScale * (isRun ? 1.4 : 1.0);
+
+    // 1. การขยับขึ้น-ลงของสะโพก (Vertical Bounce 2 จังหวะต่อรอบก้าว)
+    const bounceAmp = (isRun ? 0.042 : 0.022) * stride;
+    const hipY = 0.96 - Math.abs(Math.cos(phase)) * bounceAmp + (isRun ? 0.015 : 0);
+    const hipSwayX = Math.sin(phase) * 0.018 * stride;
+    j.hips.position.set(hipSwayX, hipY, 0);
+
+    // การบิดสะโพกและการถ่ายน้ำหนัก (Pelvic Yaw & Roll)
+    j.hips.rotation.y = Math.sin(phase) * 0.11 * stride;
+    j.hips.rotation.z = Math.cos(phase) * 0.045 * stride;
+    j.hips.rotation.x = isRun ? 0.08 : 0.02;
+
+    // 2. การบิดลำตัวสวนทางกับสะโพก (Counter-Rotation of Spine & Chest)
+    j.spine.rotation.y = -Math.sin(phase) * 0.06 * stride;
+    j.chest.rotation.y = -Math.sin(phase) * 0.10 * armSwing;
+    j.chest.rotation.z = -Math.cos(phase) * 0.035 * stride;
+    j.chest.rotation.x = (isRun ? 0.06 : 0.015) + Math.sin(phase * 2) * 0.015;
+
+    // 3. ศีรษะรักษาสมดุลมองตรง
+    j.head.rotation.y = Math.sin(phase) * 0.05 * stride;
+    j.head.rotation.x = -j.chest.rotation.x * 0.6 + Math.cos(phase * 2) * 0.018;
+
+    // 4. การก้าวขาซ้าย-ขวา และการพับเข่าตามลำดับในแผ่นภาพ Reference (5 จังหวะขา)
+    const legAngleAmp = (isRun ? 0.68 : 0.46) * stride;
+    const kneeFlexMax = (isRun ? 1.25 : 0.82) * stride;
+
+    // ขาซ้าย (phase) และ ขาขวา (phase + PI)
+    [
+      { thigh: j.thighL, knee: j.kneeL, ankle: j.ankleL, p: phase, sign: -1 },
+      { thigh: j.thighR, knee: j.kneeR, ankle: j.ankleR, p: phase + Math.PI, sign: 1 }
+    ].forEach(leg => {
+      const sinP = Math.sin(leg.p);
+      const cosP = Math.cos(leg.p);
+
+      // ต้นขาก้าวไปข้างหน้า (-X ใน Three.js คือยกขาไปด้านหน้า +Z)
+      leg.thigh.rotation.x = -sinP * legAngleAmp;
+      leg.thigh.rotation.z = leg.sign * 0.015;
+
+      // ข้อเข่างอมากที่สุดจังหวะยกขาผ่านลำตัว (Swing Phase) และงอรับน้ำหนักเล็กน้อยตอนวางเท้า
+      const swingKnee = Math.max(0, -cosP) * kneeFlexMax;
+      const contactCushion = Math.max(0, sinP) * 0.12 * stride;
+      leg.knee.rotation.x = swingKnee + contactCushion;
+
+      // ข้อเท้ากระดกตามจังหวะ Heel-Strike และ Toe-Off
+      leg.ankle.rotation.x = sinP * 0.22 * stride - (swingKnee * 0.32);
+    });
+
+    // 5. การแกว่งแขนสลับกับขา พร้อมการงอข้อศอกตามแบบมุมขวาของภาพ
+    const armAngleAmp = (isRun ? 0.58 : 0.36) * armSwing;
+    [
+      { sh: j.shoulderL, el: j.elbowL, p: phase + Math.PI, sideSign: 1 },
+      { sh: j.shoulderR, el: j.elbowR, p: phase, sideSign: -1 }
+    ].forEach(arm => {
+      const sinP = Math.sin(arm.p);
+      arm.sh.rotation.x = -sinP * armAngleAmp;
+      arm.sh.rotation.z = arm.sideSign * -0.05;
+
+      // ข้อศอกงอเมื่อแกว่งไปด้านหน้า
+      const baseElbow = isRun ? -0.85 : -0.22;
+      const dynamicFlex = Math.max(0, sinP) * (isRun ? -0.45 : -0.35) * armSwing;
+      arm.el.rotation.x = baseElbow + dynamicFlex;
+    });
+  }
+}
 const scenarios = [
   {
     id:"beach_voice", chapter:1, title:"เสียงจากอีกฝั่ง", tag:"THE SHORE",
@@ -147,449 +2218,342 @@ const endings = [
   {id:"awakener",name:"The Unwritten Self",thai:"ตัวตนที่ยังเขียนไม่จบ",desc:"คำตอบของคุณไม่ได้เอนเอียงไปในทิศทางเดียว คุณปรับตัวตามสถานการณ์และมองเห็นหลายด้านของเรื่องเดียวกัน บางคนอาจเรียกสิ่งนี้ว่าความไม่แน่นอน แต่บางครั้งมันคือความสามารถในการไม่ยึดติดกับภาพจำเดิมของตัวเอง",quote:"คุณไม่จำเป็นต้องเป็นคนเดิมในทุกบทของชีวิต",trait:"The Unwritten Soul"}
 ];
 
-const initialState = () => ({
-  version:1, started:false, completed:false, chapter:1, position:{x:0,z:10},
-  scores:{empathy:0,curiosity:0,courage:0,trust:0,independence:0,rationality:0,care:0,honesty:0},
-  choices:{}, flags:[], memories:[], discovered:[], lastScenario:null
-});
-
-let state = initialState();
-let scene, camera, renderer, clock, player, worldGroup, interactables=[];
-let move={x:0,z:0}, keys={}, yaw=0, pitch=.22, cameraDistance=6.5, nearest=null;
-let gameMode="intro", activeScenario=null, toastTimer=null, lastAutoSave=0, isMobile=false;
-const raycaster = new THREE.Raycaster();
-const tempV = new THREE.Vector3();
-
-function saveGame(){
-  try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));}catch(e){showToast("ไม่สามารถบันทึกในอุปกรณ์นี้ได้");}
+const $=id=>document.getElementById(id);
+const traits={empathy:'Empathy',curiosity:'Curiosity',courage:'Courage',trust:'Trust',independence:'Independence',rationality:'Rationality',care:'Care',honesty:'Honesty'};
+const chapterNames=['The Shore','The Whispers','The Truth','The Last Choice'];
+const chapterMoods=[
+ {sky:0x8b9eaa,fog:0x82939a,ground:0x786f62,accent:0xd8c69a},
+ {sky:0x394b4b,fog:0x3a4c49,ground:0x34483e,accent:0xa6c89a},
+ {sky:0x292b3b,fog:0x292b3b,ground:0x3a3543,accent:0xb7a5d8},
+ {sky:0x211a35,fog:0x251b3c,ground:0x3a2d4b,accent:0xe0c58c}
+];
+const chapterScenarioIds=[
+ ['beach_voice','washed_letter','stranger'],
+ ['forest_path','broken_doll','locked_cabin','mirror'],
+ ['voice_recording','door_beneath','memory_child'],
+ ['lighthouse_keeper','final_choice']
+];
+let state=loadSave()||freshState(),scene,camera,renderer,clock,player,character,world,interactables=[];
+let mode='menu',keys={},yaw=0,pitch=.28,move={x:0,z:0},nearest=null,activeScenario=null,drag=null;
+let audio=new Audio(),audioTrack='',audioFade=null,audioPlayers=[];
+function freshState(){return {version:3,started:false,completed:false,chapter:1,character:'female',position:{x:0,z:0},posChapter:0,scores:{empathy:0,curiosity:0,courage:0,trust:0,independence:0,rationality:0,care:0,honesty:0},choices:{},flags:[],memories:[],discovered:[],ending:null};}
+function loadSave(){try{let s=JSON.parse(localStorage.getItem(SAVE_KEY));return s?.version===3?s:null}catch(e){return null}}
+function save(){try{localStorage.setItem(SAVE_KEY,JSON.stringify(state));$('continue-btn').hidden=!(state.started&&!state.completed)}catch(e){}}
+function showScreen(id){document.querySelectorAll('.screen').forEach(s=>s.classList.add('hidden'));$(id).classList.remove('hidden')}
+/* ---------- BGM ---------- */
+const AUDIO_EXTS=['mp3','m4a','ogg','wav'];
+function setSoundHint(show){const el=$('sound-hint');if(el)el.classList.toggle('hidden',!show)}
+function makeAudio(track,loop){
+ const a=new Audio();a.loop=loop;a.preload='auto';a._want=false;let i=0;
+ const tryNext=()=>{ /* sound/<track>.mp3 first, then other common formats */
+  if(i>=AUDIO_EXTS.length){console.warn(`BGM file not found: sound/${track}.(${AUDIO_EXTS.join('|')})`);return}
+  a.src=`sound/${track}.${AUDIO_EXTS[i++]}`;a.load();
+  if(a._want){const p=a.play();if(p&&p.catch)p.catch(()=>{})}
+ };
+ a.addEventListener('error',tryNext);a.addEventListener('playing',()=>setSoundHint(false));
+ tryNext();return a;
 }
-function loadGame(){
-  try{const raw=localStorage.getItem(SAVE_KEY);if(!raw)return null;const s=JSON.parse(raw);return s&&s.version===1?s:null;}catch(e){return null;}
+function playAudio(a){
+ a._want=true;const p=a.play();
+ if(p&&p.catch)p.catch(err=>{if(err&&err.name==='NotAllowedError')setSoundHint(true)});
 }
-function showToast(message){
-  ui.toast.textContent=message;ui.toast.classList.remove("hidden");
-  clearTimeout(toastTimer);toastTimer=setTimeout(()=>ui.toast.classList.add("hidden"),2400);
+function setAudio(track,loop=true){
+ if(audioTrack===track){
+   if(audio.paused)playAudio(audio);
+   return;
+ }
+ audioTrack=track;
+ if(audioFade)clearInterval(audioFade);
+ if(!track){audioPlayers.forEach(a=>{a.pause();a.currentTime=0});audioPlayers=[];return}
+ const next=makeAudio(track,loop);next.volume=0;
+ audioPlayers.push(next);playAudio(next);
+ audio=next;
+ audioFade=setInterval(()=>{
+   audioPlayers.forEach(a=>{
+     if(a===next)a.volume=Math.min(.55,a.volume+.055);
+     else a.volume=Math.max(0,a.volume-.085);
+   });
+   audioPlayers=audioPlayers.filter(a=>{if(a!==next&&a.volume<=.01){a.pause();a.currentTime=0;return false}return true});
+   if(audioPlayers.length===1&&audioPlayers[0]===next){clearInterval(audioFade);audioFade=null}
+ },90);
 }
-function setObjective(text){ui.objective.textContent=text;}
-function showChapter(number,title){
-  ui.chapter.textContent=`CHAPTER ${["I","II","III","IV"][number-1]} · ${title.toUpperCase()}`;
-  ui.chapterFlash.innerHTML=`<span>CHAPTER ${["I","II","III","IV"][number-1]}</span><strong>${title.toUpperCase()}</strong>`;
-  ui.chapterFlash.classList.remove("hidden");
-  setTimeout(()=>ui.chapterFlash.classList.add("hidden"),3400);
+/* The menu BGM is chapter0. Browsers refuse to autoplay audio until the visitor interacts with the page, so the
+   first click / tap / key press starts it (a small hint is shown on the menu until then). */
+function playMenuAudio(){setAudio('chapter0')}
+function armAudioUnlock(){
+ const evs=['pointerdown','pointerup','mousedown','touchend','keydown','click'];
+ const off=()=>evs.forEach(e=>window.removeEventListener(e,unlock,true));
+ function unlock(){
+  if(!audioTrack)return;
+  if(!audio.paused){setSoundHint(false);off();return}
+  audio._want=true;const p=audio.play();
+  if(p&&p.then)p.then(()=>{setSoundHint(false);off()}).catch(()=>{});else off();
+ }
+ evs.forEach(e=>window.addEventListener(e,unlock,true));
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&audioTrack&&audio.paused&&audio._want&&mode!=='paused')audio.play().catch(()=>{})});
 }
-function makeMat(color,roughness=1){return new THREE.MeshStandardMaterial({color,roughness});}
-function addMesh(parent,geometry,material,x,y,z,cast=true){
-  const m=new THREE.Mesh(geometry,material);m.position.set(x,y,z);m.castShadow=cast;m.receiveShadow=true;parent.add(m);return m;
-}
-function createTree(x,z,scale=1,dead=false){
-  const group=new THREE.Group();group.position.set(x,0,z);group.scale.setScalar(scale);
-  const trunk=addMesh(group,new THREE.CylinderGeometry(.13,.22,2.4,7),makeMat(dead?0x393a35:0x70533c),0,1.2,0);
-  const leafMat=makeMat(dead?0x343d3b:0x47765f);
-  if(!dead){
-    addMesh(group,new THREE.ConeGeometry(1.15,2.5,7),leafMat,0,2.8,0);
-    addMesh(group,new THREE.ConeGeometry(.9,2.1,7),leafMat,0,3.8,0);
-  }else{
-    for(let i=0;i<4;i++){let b=addMesh(group,new THREE.CylinderGeometry(.035,.08,1.6,5),makeMat(0x514b43),0,2.2,0);b.rotation.z=(i-1.5)*.55;b.rotation.x=(i-1.5)*.24;}
-  }
-  worldGroup.add(group);return group;
-}
-function createRock(x,z,s=1,color=0x7b8580){
-  const rock=addMesh(worldGroup,new THREE.DodecahedronGeometry(s,0),makeMat(color),x,s*.55,z);
-  rock.rotation.set(Math.random(),Math.random(),Math.random());rock.scale.set(1,.65,.9);return rock;
-}
-function createLamp(x,z){
-  const g=new THREE.Group();g.position.set(x,0,z);
-  addMesh(g,new THREE.CylinderGeometry(.06,.09,2,7),makeMat(0x5d4c39),0,1,0);
-  addMesh(g,new THREE.SphereGeometry(.22,10,8),new THREE.MeshStandardMaterial({color:0xffdba0,emissive:0xffb64c,emissiveIntensity:1.6}),0,2.1,0);
-  const light=new THREE.PointLight(0xffc879,1.1,7);light.position.set(0,2.2,0);g.add(light);worldGroup.add(g);
-}
-function createBuilding(x,z,w,d,h,color,roofColor){
-  const g=new THREE.Group();g.position.set(x,0,z);
-  addMesh(g,new THREE.BoxGeometry(w,h,d),makeMat(color),0,h/2,0);
-  addMesh(g,new THREE.ConeGeometry(Math.max(w,d)*.78,h*.55,4),makeMat(roofColor),0,h+.25,0).rotation.y=Math.PI/4;
-  const door=addMesh(g,new THREE.BoxGeometry(.8,1.5,.12),makeMat(0x453a32),0,.75,d/2+.07);
-  for(let side of [-1,1])addMesh(g,new THREE.BoxGeometry(.55,.65,.12),makeMat(0x9ab3aa),side*w*.27, h*.62,d/2+.08);
-  worldGroup.add(g);return g;
-}
-function addInteractable(id,label,x,z,scenarioId,color=0xd9c39a){
-  const group=new THREE.Group();group.position.set(x,0,z);
-  const halo=new THREE.Mesh(new THREE.TorusGeometry(.58,.035,8,36),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.8}));
-  halo.rotation.x=Math.PI/2;halo.position.y=.08;group.add(halo);
-  const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.19,0),new THREE.MeshStandardMaterial({color,emissive:color,emissiveIntensity:.8,roughness:.35}));
-  orb.position.y=1.1;group.add(orb);
-  const light=new THREE.PointLight(color,1.0,4);light.position.y=1.1;group.add(light);
-  group.userData={id,label,scenarioId,halo,orb};
-  worldGroup.add(group);interactables.push(group);return group;
-}
-function createPlayer(){
-  const g=new THREE.Group();
-  const coat=makeMat(0x344b4d), skin=makeMat(0xd2ad8d), dark=makeMat(0x263036), hair=makeMat(0x302d2b);
-  const torso=addMesh(g,new THREE.CapsuleGeometry(.34,.72,4,8),coat,0,1.25,0);
-  torso.scale.set(.9,1,.65);
-  addMesh(g,new THREE.SphereGeometry(.25,12,10),skin,0,2.05,0);
-  addMesh(g,new THREE.SphereGeometry(.26,12,8),hair,0,2.2,-.04).scale.set(1,.65,1);
-  // simple hair silhouette and backpack
-  addMesh(g,new THREE.BoxGeometry(.42,.42,.22),dark,0,1.22,-.26);
-  const limbs=[];
-  for(let side of [-1,1]){
-    const arm=addMesh(g,new THREE.CapsuleGeometry(.095,.52,3,6),coat,side*.42,1.3,0);arm.rotation.z=side*.12;limbs.push(arm);
-    const leg=addMesh(g,new THREE.CapsuleGeometry(.12,.56,3,6),dark,side*.17,.47,0);limbs.push(leg);
-    addMesh(g,new THREE.SphereGeometry(.13,8,6),makeMat(0x8c7460),side*.17,.12,.08);
-  }
-  g.userData.limbs=limbs;g.position.set(state.position.x,0,state.position.z);worldGroup.add(g);return g;
-}
-function buildWorld(){
-  worldGroup=new THREE.Group();scene.add(worldGroup);
-  const sand=makeMat(0xc5b58f), grass=makeMat(0x63836d), deepGrass=makeMat(0x405f55), waterMat=new THREE.MeshStandardMaterial({color:0x316c78,roughness:.35,metalness:.12});
-  // Water plane and island mound
-  const water=addMesh(worldGroup,new THREE.PlaneGeometry(260,260),waterMat,0,-.45,0,false);water.rotation.x=-Math.PI/2;
-  const island=addMesh(worldGroup,new THREE.CylinderGeometry(28,34,3.4,48,1),sand,0,-1.8,0);island.scale.z=.88;
-  const top=addMesh(worldGroup,new THREE.CylinderGeometry(27,29,1.5,48,1),grass,0,-.05,0);top.scale.z=.88;
-  // Beach ring
-  const beach=addMesh(worldGroup,new THREE.CylinderGeometry(29,30,0.25,48),sand,0,-.65,0);beach.scale.z=.88;
-  // gentle hills
-  for(let i=0;i<13;i++){const a=i/13*Math.PI*2;const r=12+Math.random()*8;const hill=addMesh(worldGroup,new THREE.SphereGeometry(1,12,8),makeMat(i%2?0x587763:0x6d8b70),Math.cos(a)*r,.15,Math.sin(a)*r);hill.scale.set(5+Math.random()*3,1.4+Math.random()*1.5,4+Math.random()*2);}
-  // sand paths via flattened stones
-  for(let i=0;i<35;i++){let a=Math.random()*Math.PI*2,r=8+Math.random()*19;createRock(Math.cos(a)*r,Math.sin(a)*r,.25+Math.random()*.4,i%3?0x9b9a80:0x7d8a82);}
-  // trees and foliage
-  for(let i=0;i<55;i++){let a=Math.random()*Math.PI*2,r=11+Math.random()*14;let x=Math.cos(a)*r,z=Math.sin(a)*r*.88;if(Math.hypot(x,z)<10)continue;createTree(x,z,.65+Math.random()*.75,false);}
-  // darker forest grove
-  for(let i=0;i<22;i++){let a=Math.random()*Math.PI*2,r=8+Math.random()*7;createTree(-10+Math.cos(a)*r, -7+Math.sin(a)*r,.7+Math.random()*.65,true);}
-  // cabin and lighthouse
-  createBuilding(-12,-3,5,4,3.2,0x8b806b,0x554a43);
-  createBuilding(13,-13,4,3.5,3,0x716d61,0x45494a);
-  const tower=new THREE.Group();tower.position.set(16,0,13);
-  addMesh(tower,new THREE.CylinderGeometry(1.15,1.7,10,12),makeMat(0xc5c0a9),0,5,0);
-  addMesh(tower,new THREE.CylinderGeometry(1.3,1.3,.5,12),makeMat(0x414c4d),0,10.2,0);
-  addMesh(tower,new THREE.ConeGeometry(1.55,1.4,8),makeMat(0x6b5145),0,11.1,0);
-  const beacon=new THREE.PointLight(0xffd69b,2.3,35);beacon.position.set(0,10,0);tower.add(beacon);
-  worldGroup.add(tower);
-  for(let i=0;i<8;i++){let a=i/8*Math.PI*2;createLamp(Math.cos(a)*17,Math.sin(a)*17);}
-  // landmarks
-  createRock(3,-17,2,0x59645f);createRock(5,-18,1.4,0x59645f);
-  createRock(-18,11,2.2,0x59645f);createRock(-20,10,1.4,0x59645f);
-  // small dock
-  const dock=addMesh(worldGroup,new THREE.BoxGeometry(5,.25,2.2),makeMat(0x725b43),-4,0,23);dock.rotation.y=.1;
-  // subtle flowers
-  for(let i=0;i<50;i++){let a=Math.random()*Math.PI*2,r=7+Math.random()*18;let f=addMesh(worldGroup,new THREE.SphereGeometry(.08,6,5),makeMat([0xe7d6a6,0xd7a5a1,0xb3c6a9][i%3]),Math.cos(a)*r,.22,Math.sin(a)*r*.88,false);f.scale.y=1.4;}
-  // scenario locations; all objects are original procedural geometry
-  addInteractable("shell","เปลือกหอยที่มีเสียง",0,17,"beach_voice",0xe9d7ad);
-  addInteractable("bottle","ขวดแก้วบนชายหาด",-7,18,"washed_letter",0xd9c39a);
-  addInteractable("stranger","คนแปลกหน้าริมน้ำ",7,20,"stranger",0xd9c39a);
-  addInteractable("path","ทางแยกในป่า",-12,-8,"forest_path",0xb6c9a4);
-  addInteractable("doll","ตุ๊กตาใต้ต้นไม้",-17,-2,"broken_doll",0xb6c9a4);
-  addInteractable("cabin","กระท่อมร้าง",-12,-1,"locked_cabin",0xb6c9a4);
-  addInteractable("mirror","กระจกในบ้าน",13,-12,"mirror",0x9bb8c3);
-  addInteractable("tape","เครื่องเล่นเทป",9,-16,"voice_recording",0x9bb8c3);
-  addInteractable("door","ประตูใต้พื้น",16,-8,"door_beneath",0x9bb8c3);
-  addInteractable("child","เด็กปลายทางเดิน",-2,-17,"memory_child",0x9bb8c3);
-  addInteractable("keeper","ผู้เฝ้าประภาคาร",16,10,"lighthouse_keeper",0xd9c39a);
-  addInteractable("final","กล่องความทรงจำ",16,15,"final_choice",0xf1d8a3);
+let engineReady=false;
+function ensure3D(){
+ if(engineReady)return true;
+ try{
+  if(typeof THREE==='undefined')throw new Error('three.js did not load');
+  init3D();engineReady=true;
+ }catch(err){console.error('3D init failed',err);renderer=null;engineReady=false}
+ return engineReady;
 }
 function init3D(){
-  scene=new THREE.Scene();scene.background=new THREE.Color(0x9bb5ad);scene.fog=new THREE.FogExp2(0x9bb5ad,.012);
-  camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,350);
-  renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));renderer.setSize(innerWidth,innerHeight);
-  renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;
-  renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
-  const hemi=new THREE.HemisphereLight(0xe2f0e8,0x5c6357,2.0);scene.add(hemi);
-  const sun=new THREE.DirectionalLight(0xffe5bc,2.4);sun.position.set(-25,35,15);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-45;sun.shadow.camera.right=45;sun.shadow.camera.top=45;sun.shadow.camera.bottom=-45;scene.add(sun);
-  buildWorld();player=createPlayer();clock=new THREE.Clock();
-  resize();window.addEventListener("resize",resize);
-  animate();
+ const canvas=$('game-canvas');scene=new THREE.Scene();scene.background=new THREE.Color(0x8ec5fc);scene.fog=new THREE.FogExp2(0x8ec5fc,.0022);
+ camera=new THREE.PerspectiveCamera(52,1,.1,2000);
+ /* Same renderer/lighting as the Map files: no tone-mapping and no sRGB re-encoding (that was making the scene washed-out and too bright). */
+ renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+ scene.add(new THREE.HemisphereLight(0xdff4ff,0xf3d59b,.68));
+ const sun=new THREE.DirectionalLight(0xfff8e7,.95);sun.position.set(45,68,-20);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+ sun.shadow.camera.near=10;sun.shadow.camera.far=220;sun.shadow.camera.left=-95;sun.shadow.camera.right=95;sun.shadow.camera.top=95;sun.shadow.camera.bottom=-95;scene.add(sun);
+ Maps=createIslandMaps();Maps.init(scene);
+ clock=new THREE.Clock();resize();window.addEventListener('resize',resize);window.addEventListener('orientationchange',()=>setTimeout(resize,150));
+ animate();
 }
-function resize(){
-  if(!renderer)return;
-  const width=Math.max(1,document.documentElement.clientWidth||window.innerWidth);
-  const height=Math.max(1,window.visualViewport?.height||document.documentElement.clientHeight||window.innerHeight);
-  camera.aspect=width/height;camera.updateProjectionMatrix();renderer.setSize(width,height,false);
+function resize(){if(!renderer)return;let w=$('game-stage').clientWidth,h=$('game-stage').clientHeight;camera.aspect=w/Math.max(1,h);camera.updateProjectionMatrix();renderer.setSize(w,Math.max(1,h),false)}
+function mat(c,rough=1,em=0){return new THREE.MeshStandardMaterial({color:c,roughness:rough,emissive:em,flatShading:true})}
+function mesh(parent,geo,material,x,y,z){let m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+/* ---------- Chapter <-> Map wiring: Chapter 1..4 load Map1..Map4 ---------- */
+let Maps=null,curMap=null,footOffset=0;
+const CAM={dist:8.5,lookH:2.3};
+const SPEED=9.5,PLAYER_HEIGHT=2.9;
+const chapterMapIds=['beach','forest','ruins','lighthouse'];
+/* Each memory (scenario) sits on a point of interest of the map. Order = walking order, used by the guide. */
+const chapterSpots=[
+ [{id:'washed_letter',poi:'bottle',label:'ขวดแก้วและจดหมาย',step:'เดินไปตามชายหาดไปยังขวดแก้วที่มีม้วนจดหมายวางอยู่'},
+  {id:'beach_voice',poi:'hologram',label:'ร่างเรืองแสงริมโขดหิน',step:'เดินต่อไปที่โขดหินริมน้ำ ที่มีร่างเรืองแสงสีฟ้ายืนอยู่'},
+  {id:'stranger',poi:'stranger',label:'ชายแปลกหน้าที่ปลายหาด',step:'เดินไปให้สุดปลายหาด เพื่อพบชายแปลกหน้า'}],
+ [{id:'forest_path',poi:null,x:0,z:-52,r:7,label:'ทางแยกในป่า',step:'เดินเข้าไปในป่า แล้วหยุดตรงทางแยก'},
+  {id:'broken_doll',poi:'dead_tree',label:'ตุ๊กตาใต้ต้นไม้แห้ง',step:'เดินตามทางไปที่ต้นไม้แห้ง มีตุ๊กตาหมีวางอยู่ใต้โคนต้น'},
+  {id:'locked_cabin',poi:'cabin',label:'กระท่อมไม้ที่ล็อกอยู่',step:'เดินต่อไปที่กระท่อมไม้ริมทาง'},
+  {id:'mirror',poi:'ruin',label:'กระจกในบ้านร้าง',step:'เดินไปให้สุดทาง ที่ซากบ้านหินและกระจกเงาบานใหญ่'}],
+ [{id:'voice_recording',poi:'radio',label:'วิทยุเก่า',step:'ไปที่โต๊ะไม้ข้างซุ้มประตูโค้ง มีวิทยุเก่าตั้งอยู่'},
+  {id:'door_beneath',poi:'temple',label:'โถงวิหารและพรม',step:'เดินขึ้นบันไดหิน เข้าไปในโถงวิหารที่มีพรมผืนใหญ่'},
+  {id:'memory_child',poi:'bridge_figure',label:'เด็กที่ปลายสะพาน',step:'ข้ามสะพานไม้ไปจนสุดทาง เพื่อพบเด็กชายที่ปลายสะพาน'}],
+ [{id:'lighthouse_keeper',poi:'lighthouse',label:'ประภาคาร',step:'เดินข้ามสะพานหิน ไปที่ประภาคารบนหน้าผา'},
+  {id:'final_choice',poi:'treasure',label:'หีบสมบัติที่ปลายผา',step:'เดินต่อไปสุดปลายผา เพื่อไปที่หีบสมบัติ'}]
+];
+function buildPlayer(){
+ if(character){scene.remove(character.root)}
+ character=state.character==='male'?new StylizedMaleCharacter():new StylizedFemaleCharacter();
+ player=character.root;player.scale.setScalar(1);player.position.set(0,0,0);player.rotation.set(0,0,0);scene.add(player);
+ /* scale the model so it matches the NPC models of the maps (~2.9 units tall) */
+ player.updateMatrixWorld(true);
+ const box=new THREE.Box3().setFromObject(player),h=box.max.y-box.min.y;
+ if(isFinite(h)&&h>.2){const k=PLAYER_HEIGHT/h;player.scale.setScalar(k);footOffset=-box.min.y*k}else{player.scale.setScalar(1.7);footOffset=0}
+ if(Math.abs(footOffset)<.02)footOffset=0;
 }
-window.addEventListener("orientationchange",()=>{requestAnimationFrame(()=>requestAnimationFrame(resize));});
-window.visualViewport?.addEventListener("resize",resize);
+function buildWorld(ch){
+ if(world)scene.remove(world);world=new THREE.Group();scene.add(world);interactables=[];
+ curMap=Maps.load(chapterMapIds[ch-1]);
+ chapterSpots[ch-1].forEach(sp=>{
+  const poi=sp.poi?curMap.pois.find(p=>p.id===sp.poi):null;
+  const x=poi?poi.x:sp.x,z=poi?poi.z:sp.z,r=poi?poi.radius:(sp.r||7);
+  addInteractable(sp,x,z,r,scenarios.findIndex(s=>s.id===sp.id));
+ });
+}
+function placePlayer(x,z){
+ const b=curMap.boundsAt(z);x=THREE.MathUtils.clamp(x,b.minX,b.maxX);z=THREE.MathUtils.clamp(z,curMap.zMin,curMap.zMax);
+ player.position.set(x,curMap.heightAt(x,z)+footOffset,z);
+}
+function placeAtStart(){placePlayer(curMap.start.x,curMap.start.z);yaw=Math.PI;pitch=.28;updateCamera(true)}
+function addInteractable(sp,x,z,radius,index){
+ const g=new THREE.Group();g.position.set(x,curMap.heightAt(x,z),z);const color=0xffd166;
+ const halo=new THREE.Mesh(new THREE.TorusGeometry(1.5,.08,8,40),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.85}));halo.rotation.x=Math.PI/2;halo.position.y=.2;g.add(halo);
+ const beam=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,4.2,6),new THREE.MeshBasicMaterial({color,transparent:true,opacity:.35,depthWrite:false}));beam.position.y=2.3;g.add(beam);
+ const orb=new THREE.Mesh(new THREE.OctahedronGeometry(.5),new THREE.MeshBasicMaterial({color}));orb.position.y=4.6;g.add(orb);
+ g.userData={id:sp.id,label:sp.label,index,halo,orb,radius};g.visible=!state.discovered.includes(sp.id);world.add(g);interactables.push(g);
+}
+/* ---------- chase camera ---------- */
+function updateCamera(snap){
+ if(!player||!curMap)return;
+ const p=player.position,D=CAM.dist;
+ const cx=p.x+Math.sin(yaw)*D,cz=p.z+Math.cos(yaw)*D;
+ let cy=p.y+2.4+pitch*D*.9;
+ cy=Math.max(cy,curMap.heightAt(cx,cz)+1.4);
+ if(snap)camera.position.set(cx,cy,cz);else camera.position.lerp(new THREE.Vector3(cx,cy,cz),.16);
+ camera.lookAt(p.x,p.y+CAM.lookH,p.z);
+}
+/* ---------- guide (top-left): always shows the next step ---------- */
+function nextSpot(){return chapterSpots[state.chapter-1].find(sp=>!state.discovered.includes(sp.id))}
+function updateObjective(){
+ const steps=chapterSpots[state.chapter-1],sp=nextSpot();if(!player)return;
+ const done=steps.filter(x=>state.discovered.includes(x.id)).length;
+ if(!sp){$('obj-step').textContent=`CHAPTER 0${state.chapter} · เสร็จสิ้น`;$('obj-text').textContent='ความทรงจำของบทนี้ครบแล้ว';$('obj-dist').textContent='';return}
+ const o=interactables.find(i=>i.userData.id===sp.id);if(!o)return;
+ const dx=o.position.x-player.position.x,dz=o.position.z-player.position.z,d=Math.hypot(dx,dz);
+ const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
+ $('obj-arrow').style.transform=`rotate(${Math.atan2(dx*rx+dz*rz,dx*fx+dz*fz)}rad)`;
+ const near=nearest&&nearest.userData.id===sp.id;
+ const a=`ขั้นที่ ${done+1} / ${steps.length} · CHAPTER 0${state.chapter}`,b=sp.step,c=near?'ถึงแล้ว — กด E หรือแตะปุ่ม "สำรวจ"':`อีกประมาณ ${Math.round(d)} เมตร`;
+ if($('obj-step').textContent!==a)$('obj-step').textContent=a;
+ if($('obj-text').textContent!==b)$('obj-text').textContent=b;
+ if($('obj-dist').textContent!==c)$('obj-dist').textContent=c;
+}
 function animate(){
-  requestAnimationFrame(animate);if(!renderer||!scene)return;
-  const dt=Math.min(clock.getDelta(),.04);
-  if(gameMode==="playing")updatePlayer(dt);
-  if(player){
-    const target=new THREE.Vector3(player.position.x,1.45,player.position.z);
-    const offset=new THREE.Vector3(Math.sin(yaw)*cameraDistance,2.8+pitch*4,Math.cos(yaw)*cameraDistance);
-    const desired=target.clone().add(offset);
-    camera.position.lerp(desired,.11);camera.lookAt(target);
-  }
-  // floating memories
-  const t=performance.now()*.001;
-  for(const o of interactables){o.userData.orb.position.y=1.1+Math.sin(t*1.6+o.position.x)*.12;o.userData.halo.rotation.z=t*.35;}
-  if(gameMode==="playing"&&performance.now()-lastAutoSave>8000){state.position={x:player.position.x,z:player.position.z};saveGame();lastAutoSave=performance.now();}
-  renderer.render(scene,camera);
+ requestAnimationFrame(animate);if(!renderer)return;let dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+ if(mode==='playing'&&player&&curMap)updatePlayer(dt);
+ if(Maps&&curMap)Maps.update(t);
+ interactables.forEach(o=>{o.userData.orb.position.y=4.6+Math.sin(t*1.8+o.position.x)*.25;o.userData.orb.rotation.y=t;o.userData.halo.rotation.z=t*.35});
+ if(character)character.updateAnimation(dt);
+ updateCamera(false);
+ renderer.render(scene,camera)
 }
 function updatePlayer(dt){
-  if(!player)return;
-  const forward=-(keys.KeyW||keys.ArrowUp?1:0)+(keys.KeyS||keys.ArrowDown?1:0)+move.z;
-  const strafe=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+move.x;
-  const inputLen=Math.hypot(forward,strafe);
-  if(inputLen>.08){
-    const f=forward/inputLen,s=strafe/inputLen;
-    const dx=Math.sin(yaw)*f+Math.cos(yaw)*s;
-    const dz=Math.cos(yaw)*f-Math.sin(yaw)*s;
-    const speed=keys.ShiftLeft||keys.ShiftRight?7.2:4.4;
-    player.position.x+=dx*speed*dt;player.position.z+=dz*speed*dt;
-    const desiredRot=Math.atan2(dx,dz);player.rotation.y=THREE.MathUtils.lerp(player.rotation.y,desiredRot,.18);
-    const swing=Math.sin(performance.now()*.012)*.42;
-    player.userData.limbs[0].rotation.x=swing;player.userData.limbs[1].rotation.x=-swing;
-    player.userData.limbs[2].rotation.x=-swing;player.userData.limbs[3].rotation.x=swing;
-  }else{player.userData.limbs.forEach(l=>l.rotation.x=THREE.MathUtils.lerp(l.rotation.x,0,.2));}
-  // Island boundary
-  const radius=Math.hypot(player.position.x,player.position.z);
-  if(radius>26){player.position.x*=26/radius;player.position.z*=26/radius;}
-  nearest=null;let min=3.2;
-  for(const obj of interactables){
-    const d=player.position.distanceTo(obj.position);
-    if(d<min&&!state.discovered.includes(obj.userData.id)){min=d;nearest=obj;}
-  }
-  if(nearest){ui.interact.classList.remove("hidden");ui.interactLabel.textContent=nearest.userData.label;}
-  else ui.interact.classList.add("hidden");
+ /* input: f = forward (W / up), s = right (D / right). Camera sits behind the player at angle `yaw`, so
+    forward = away from the camera = (-sin yaw, -cos yaw) and right = (cos yaw, -sin yaw). */
+ let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0)-move.z;
+ let s=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0)+move.x;
+ let len=Math.hypot(f,s);
+ if(len>.08){
+  if(len>1){f/=len;s/=len}
+  const dx=-Math.sin(yaw)*f+Math.cos(yaw)*s,dz=-Math.cos(yaw)*f-Math.sin(yaw)*s,dl=Math.hypot(dx,dz)||1;
+  let nx=player.position.x+dx*SPEED*dt,nz=THREE.MathUtils.clamp(player.position.z+dz*SPEED*dt,curMap.zMin,curMap.zMax);
+  let b=curMap.boundsAt(nz);nx=THREE.MathUtils.clamp(nx,b.minX,b.maxX);
+  for(let it=0;it<2;it++)for(const r of curMap.obstacles){const ox=nx-r.x,oz=nz-r.z,d=Math.hypot(ox,oz);if(d<r.radius&&d>1e-4){const pen=r.radius-d;nx+=ox/d*pen;nz+=oz/d*pen}}
+  nz=THREE.MathUtils.clamp(nz,curMap.zMin,curMap.zMax);b=curMap.boundsAt(nz);nx=THREE.MathUtils.clamp(nx,b.minX,b.maxX);
+  player.position.x=nx;player.position.z=nz;
+  /* turn smoothly toward the direction of travel */
+  let target=Math.atan2(dx/dl,dz/dl),diff=Math.atan2(Math.sin(target-player.rotation.y),Math.cos(target-player.rotation.y));
+  player.rotation.y+=diff*Math.min(1,dt*14);
+  character.animMode='walk';
+ }else character.animMode='idle';
+ player.position.y=curMap.heightAt(player.position.x,player.position.z)+footOffset;
+ nearest=null;let best=Infinity;
+ interactables.forEach(o=>{if(!o.visible)return;let d=Math.hypot(player.position.x-o.position.x,player.position.z-o.position.z);if(d<o.userData.radius&&d<best){best=d;nearest=o}});
+ $('interact-hint').classList.toggle('hidden',!nearest);if(nearest)$('interact-hint').textContent=`E / แตะ เพื่อสำรวจ · ${nearest.userData.label}`;
+ updateObjective();
+ if(performance.now()-(state.lastSave||0)>6000){state.position={x:player.position.x,z:player.position.z};state.posChapter=state.chapter;save();state.lastSave=performance.now()}
 }
-function startGame(fromSave=false){
-  ui.intro.classList.add("hidden");ui.loading.classList.remove("hidden");
-  setTimeout(()=>{
-    ui.loading.classList.add("hidden");ui.hud.classList.remove("hidden");ui.game.classList.remove("hidden");
-    gameMode="playing";
-    if(fromSave){const s=loadGame();if(s){state=s;player.position.set(state.position.x,0,state.position.z);}}
-    else{state=initialState();state.started=true;player.position.set(0,0,10);saveGame();}
-    updateChapterForProgress();showToast("เกาะแห่งนี้เงียบกว่าที่คิด...");
-    if(!fromSave)showChapter(1,"The Shore");
-    updateObjective();
-  },650);
+function openDialog(obj){
+ const id=obj.userData.id,scenario=scenarios.find(s=>s.id===id);if(!scenario)return;
+ if(state.choices[id])return;
+ activeScenario=scenario;mode='dialogue';if(character)character.animMode='idle';
+ const n=obj.userData.index+1,base='npc dialog ui/';
+ $('dialog-bg').style.backgroundImage=`url("${encodeURI(`${base}${n}.2.jpeg`)}")`;
+ const portrait=$('dialog-npc');portrait.onerror=()=>{portrait.style.visibility='hidden'};portrait.onload=()=>{portrait.style.visibility='visible'};portrait.src=encodeURI(`${base}${n}.1.png`);
+ $('dialog-kicker').textContent=`MEMORY ${Object.keys(state.choices).length+1} / 12 · CHAPTER ${state.chapter}`;
+ $('dialog-title').textContent=scenario.title;$('dialog-text').textContent=scenario.text;
+ let list=$('dialog-choices');list.innerHTML='';
+ scenario.choices.forEach((choice,i)=>{
+  const letter=String.fromCharCode(65+i);let b=document.createElement('button');b.type='button';b.className='npc-choice';
+  b.innerHTML='<b></b><span class="badge"></span>';b.querySelector('b').textContent=choice.label;b.querySelector('.badge').textContent=letter;
+  b.addEventListener('click',()=>choose(choice,letter));list.appendChild(b)
+ });
+ $('dialog-overlay').classList.remove('hidden');
 }
-function updateObjective(){
-  const completed=Object.keys(state.choices).length;
-  if(completed<3)setObjective("สำรวจชายหาดและค้นหาสิ่งที่ถูกทิ้งไว้");
-  else if(completed<7)setObjective("เดินลึกเข้าไปในป่า");
-  else if(completed<10)setObjective("ค้นหาความทรงจำที่ถูกซ่อน");
-  else if(completed<12)setObjective("ไปยังประภาคาร");
-  else setObjective("เผชิญหน้ากับความทรงจำสุดท้าย");
+function choose(choice,letter){
+ for(let [k,v] of Object.entries(choice.scores))state.scores[k]=(state.scores[k]||0)+v;
+ state.choices[activeScenario.id]=letter;state.flags.push(choice.flag);state.memories.push(choice.memory);
+ state.discovered.push(activeScenario.id);let count=Object.keys(state.choices).length;
+ interactables.forEach(o=>{if(o.userData.id===activeScenario.id)o.visible=false});
+ $('dialog-overlay').classList.add('hidden');activeScenario=null;mode='playing';save();
+ if(count===3||count===7||count===10){let next=state.chapter+1;transitionChapter(next)}
+ else if(count>=12)finishGame();
+ else toast('ความทรงจำถูกบันทึกแล้ว');
 }
-function updateChapterForProgress(){
-  const n=Object.keys(state.choices).length;
-  const chapter=n<3?1:n<7?2:n<10?3:4;
-  state.chapter=chapter;
-  const names=["THE SHORE","THE WHISPERS","THE TRUTH","THE LAST LIGHT"];
-  ui.chapter.textContent=`CHAPTER ${["I","II","III","IV"][chapter-1]} · ${names[chapter-1]}`;
+function transitionChapter(next){
+ state.chapter=next;
+ buildWorld(next);placeAtStart();   /* <- load the map of the new chapter (Map2, Map3, Map4) */
+ state.position={x:player.position.x,z:player.position.z};state.posChapter=next;
+ setAudio(`chapter${next}`);
+ $('chapter-toast').innerHTML=`<small>CHAPTER 0${next}</small><strong>${chapterNames[next-1]}</strong>`;$('chapter-toast').classList.remove('hidden');setTimeout(()=>$('chapter-toast').classList.add('hidden'),2800);
+ $('chapter-name').textContent=`CHAPTER 0${next} · ${chapterNames[next-1].toUpperCase()}`;save();
 }
-function interact(){
-  if(gameMode!=="playing"||!nearest)return;
-  const id=nearest.userData.scenarioId;
-  const scenario=scenarios.find(s=>s.id===id);
-  if(!scenario)return;
-  if(state.choices[id]){showToast("คุณเคยเผชิญหน้ากับความทรงจำนี้แล้ว");return;}
-  const expected=state.chapter;
-  if(scenario.chapter>expected){showToast("บางอย่างยังไม่พร้อมให้คุณเข้าไป");return;}
-  activeScenario=scenario;gameMode="dialogue";
-  ui.interact.classList.add("hidden");ui.dialogue.classList.remove("hidden");
-  ui.tag.textContent=scenario.tag;ui.count.textContent=`MEMORY ${Object.keys(state.choices).length+1} / ${scenarios.length}`;
-  ui.title.textContent=scenario.title;ui.text.textContent=scenario.text;ui.choices.innerHTML="";
-  scenario.choices.forEach((choice,i)=>{
-    const b=document.createElement("button");b.className="choice-button";
-    const letter=String.fromCharCode(65+i);
-    b.innerHTML=`<span class="choice-letter">${letter}</span>${escapeHtml(choice.label)}`;
-    b.addEventListener("click",()=>chooseAnswer(choice,letter));ui.choices.appendChild(b);
-  });
-}
-function escapeHtml(str){return String(str).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function chooseAnswer(choice,letter){
-  if(!activeScenario)return;
-  for(const [k,v] of Object.entries(choice.scores))state.scores[k]=(state.scores[k]||0)+v;
-  state.choices[activeScenario.id]=letter;
-  state.flags.push(choice.flag);state.memories.push(choice.memory);
-  const obj=interactables.find(o=>o.userData.scenarioId===activeScenario.id);
-  if(obj){state.discovered.push(obj.userData.id);obj.visible=false;}
-  ui.dialogue.classList.add("hidden");activeScenario=null;gameMode="playing";
-  saveGame();updateObjective();
-  const count=Object.keys(state.choices).length;
-  if(count===3){state.chapter=2;updateChapterForProgress();showChapter(2,"The Whispers");scene.fog.color.setHex(0x71827a);scene.fog.density=.018;scene.background.setHex(0x71827a);}
-  if(count===7){state.chapter=3;updateChapterForProgress();showChapter(3,"The Truth");scene.fog.color.setHex(0x4b5558);scene.fog.density=.026;scene.background.setHex(0x4b5558);showToast("คุณเริ่มรู้สึกว่าเกาะแห่งนี้คุ้นเคยเกินไป");}
-  if(count===10){state.chapter=4;updateChapterForProgress();showChapter(4,"The Last Light");scene.fog.color.setHex(0x252f36);scene.fog.density=.032;scene.background.setHex(0x252f36);}
-  if(count>=scenarios.length){finishGame();return;}
-  if(count===3||count===7||count===10)showToast("บางอย่างในเกาะเปลี่ยนไป...");
-  else showToast("ความทรงจำถูกบันทึกแล้ว");
-  saveGame();
-}
-function determineEnding(){
-  const s=state.scores;
-  const values=Object.entries(s).sort((a,b)=>b[1]-a[1]);
-  const top=values[0][0], second=values[1][0];
-  // Use combined behavioral patterns and final choice, not a single answer.
-  if((s.empathy+s.care)>=s.independence+3 && (s.trust+s.empathy)>=s.curiosity)return endings[0];
-  if(s.curiosity+s.rationality>=s.empathy+s.care+2)return endings[1];
-  if(s.independence>=s.empathy+2 && s.courage>=s.trust)return endings[2];
-  if(s.trust+s.care+s.empathy>=s.independence+3)return endings[4];
-  if(s.rationality+s.independence>=s.empathy+s.trust+2)return endings[5];
-  if(s.courage+s.curiosity>=s.trust+2 && state.flags.includes("broke_mirror"))return endings[3];
-  if(top==="curiosity"||second==="curiosity")return endings[1];
-  if(top==="empathy"||top==="care")return endings[0];
-  if(top==="independence")return endings[2];
-  return endings[6];
+function endingFor(){
+ const s=state.scores;
+ if(s.empathy+s.care>=s.independence+3&&(s.trust+s.empathy)>=s.curiosity)return endings[0];
+ if(s.curiosity+s.rationality>=s.empathy+s.care+2)return endings[1];
+ if(s.independence>=s.empathy+2&&s.courage>=s.trust)return endings[2];
+ if(s.trust+s.care+s.empathy>=s.independence+3)return endings[4];
+ if(s.rationality+s.independence>=s.empathy+s.trust+2)return endings[5];
+ if((s.courage+s.curiosity>=s.trust+2)&&state.flags.includes('broke_mirror'))return endings[3];
+ let ranked=Object.entries(s).sort((a,b)=>b[1]-a[1]);if(ranked[0][0]==='curiosity')return endings[1];if(ranked[0][0]==='empathy'||ranked[0][0]==='care')return endings[0];if(ranked[0][0]==='independence')return endings[2];return endings[6]
 }
 function finishGame(){
-  gameMode="ending";state.completed=true;const ending=determineEnding();state.ending=ending.id;saveGame();
-  ui.hud.classList.add("hidden");ui.game.classList.add("hidden");ui.ending.classList.remove("hidden");
-  const index=endings.findIndex(e=>e.id===ending.id)+1;
-  $("ending-number").textContent=`ENDING ${String(index).padStart(2,"0")} · YOUR ISLAND`;
-  $("ending-title").textContent=ending.name;$("ending-subtitle").textContent=ending.thai;
-  $("ending-description").textContent=ending.desc;$("ending-quote").textContent=`“${ending.quote}”`;
-  const topTraits=Object.entries(state.scores).sort((a,b)=>b[1]-a[1]).slice(0,3);
-  const names={empathy:"Empathy",curiosity:"Curiosity",courage:"Courage",trust:"Trust",independence:"Independence",rationality:"Rationality",care:"Care",honesty:"Honesty"};
-  $("result-traits").innerHTML=topTraits.map(([k])=>`<span class="trait-chip">${names[k]||k}</span>`).join("");
-  const payload={id:ending.id,name:ending.name,thai:ending.thai,desc:ending.desc,quote:ending.quote,traits:topTraits.map(([k])=>names[k]||k)};
-  localStorage.setItem(RESULT_KEY,JSON.stringify(payload));
-  document.body.classList.add("finished");
+ state.completed=true;let ending=endingFor();state.ending=ending.id;save();mode='ending';$('result-title').textContent=ending.name;$('result-thai').textContent=ending.thai;$('result-description').textContent=ending.desc;$('result-quote').textContent=`“${ending.quote}”`;
+ let idx=endings.indexOf(ending)+1;let landscape=`ending/${idx}.1${idx===1?'keeper':idx===2?'truth':idx===3?'voyager':idx===4?'shadow':idx===5?'guardian':idx===6?'wanderer':'awakener'}.jpeg`;
+ let portrait=landscape.replace('.1','.2');
+ $('result-art').dataset.landscape=landscape;$('result-art').dataset.portrait=portrait;updateResultImage();
+ $('result-traits').innerHTML=Object.entries(state.scores).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k])=>`<span>${traits[k]}</span>`).join('');
+ localStorage.setItem('forgotten-island-result',JSON.stringify({ending:ending.id,chapter:4,scores:state.scores,choices:state.choices}));
+ showScreen('result-screen');setAudio('chapter0');
 }
-function resultPayload(){
-  const raw=localStorage.getItem(RESULT_KEY);if(raw)return JSON.parse(raw);
-  const e=endings.find(x=>x.id===state.ending);return e?{id:e.id,name:e.name,thai:e.thai,desc:e.desc,quote:e.quote,traits:[]}:null;
+function updateResultImage(){let img=$('result-art');let portrait=matchMedia('(orientation: portrait)').matches;let src=portrait?img.dataset.portrait:img.dataset.landscape;img.src=src;$('result-bg').style.backgroundImage=`url("${encodeURI(src)}")`}
+function toast(s){$('toast').textContent=s;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),2300)}
+function startNew(){state=freshState();state.started=true;state.character=selectedCharacter;save();enterGame()}
+function enterGame(){
+ if(!ensure3D()){
+  mode='menu';showScreen('character-screen');
+  showSelectError('เริ่มระบบ 3D ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต (ต้องโหลด three.js) หรือเปิด Hardware Acceleration ใน Browser แล้วรีเฟรชหน้านี้');
+  return;
+ }
+ showSelectError('');
+ mode='playing';showScreen('game-screen');setAudio(`chapter${state.chapter}`);
+ buildPlayer();buildWorld(state.chapter);
+ /* resume where the player stopped (same chapter + inside the map); otherwise start of this chapter's map */
+ const p=state.position,ok=state.posChapter===state.chapter&&p&&isFinite(p.x)&&isFinite(p.z);
+ if(ok){placePlayer(p.x,p.z);yaw=Math.PI;pitch=.28;updateCamera(true)}else placeAtStart();
+ $('chapter-name').textContent=`CHAPTER 0${state.chapter} · ${chapterNames[state.chapter-1].toUpperCase()}`;resize();
+ toast('W A S D เดิน · ลากเมาส์/นิ้วเพื่อหมุนกล้อง · E สำรวจ');
 }
-function shareUrl(){
-  const p=resultPayload();if(!p)return location.href;
-  const encoded=btoa(unescape(encodeURIComponent(JSON.stringify(p))));
-  return `${location.origin}${location.pathname}?result=${encodeURIComponent(encoded)}`;
+let selectedCharacter='female';
+function chooseCharacter(type){
+ if(type!=='male'&&type!=='female')return;
+ selectedCharacter=type;
+ document.querySelectorAll('.character-card').forEach(c=>{const on=c.dataset.character===type;c.classList.toggle('selected',on);c.setAttribute('aria-pressed',on)});
+ $('figure-female').classList.toggle('active',type==='female');$('figure-male').classList.toggle('active',type==='male');
+ $('character-confirm').disabled=false;
 }
-function downloadCard(){
-  const p=resultPayload();if(!p)return;
-  const c=document.createElement("canvas");c.width=1200;c.height=1500;const ctx=c.getContext("2d");
-  const grad=ctx.createLinearGradient(0,0,1200,1500);grad.addColorStop(0,"#15252b");grad.addColorStop(.55,"#263b3d");grad.addColorStop(1,"#0c171d");ctx.fillStyle=grad;ctx.fillRect(0,0,1200,1500);
-  // Original decorative lighthouse / horizon illustration, drawn procedurally.
-  ctx.fillStyle="rgba(220,202,162,.08)";ctx.beginPath();ctx.arc(880,380,260,0,Math.PI*2);ctx.fill();
-  ctx.fillStyle="#c9c0a9";ctx.fillRect(845,240,70,420);ctx.fillStyle="#73584b";ctx.beginPath();ctx.moveTo(820,245);ctx.lineTo(940,245);ctx.lineTo(880,165);ctx.closePath();ctx.fill();
-  ctx.fillStyle="rgba(234,211,161,.45)";ctx.beginPath();ctx.moveTo(880,260);ctx.lineTo(1180,90);ctx.lineTo(1180,440);ctx.closePath();ctx.fill();
-  ctx.fillStyle="#d9c39a";ctx.font="600 28px Manrope, sans-serif";ctx.textAlign="center";ctx.fillText("FORGOTTEN ISLAND",600,160);
-  ctx.fillStyle="#f0eee5";ctx.font="64px Georgia, serif";wrapCanvas(ctx,p.name,600,850,950,82);
-  ctx.fillStyle="#d9c39a";ctx.font="38px Georgia, serif";ctx.fillText(p.thai||"",600,1010);
-  ctx.fillStyle="#d4d9d2";ctx.font="26px sans-serif";wrapCanvas(ctx,p.desc,600,1090,900,42);
-  ctx.fillStyle="#d9c39a";ctx.font="italic 28px Georgia, serif";wrapCanvas(ctx,`“${p.quote}”`,600,1290,900,42);
-  ctx.fillStyle="#9ba8a1";ctx.font="18px Manrope, sans-serif";ctx.fillText("Kittiya Asaisart  ·  Thanathon Prayoonpranich",600,1430);
-  const a=document.createElement("a");a.download="forgotten-island-result.png";a.href=c.toDataURL("image/png");a.click();
+function showSelectError(msg){const el=$('select-error');if(!el)return;el.textContent=msg;el.classList.toggle('hidden',!msg)}
+function setup(){
+ playMenuAudio();armAudioUnlock();
+ $('continue-btn').hidden=!(state.started&&!state.completed);
+ const sharedId=new URLSearchParams(location.search).get('ending');
+ if(sharedId){const shared=endings.find(e=>e.id===sharedId);if(shared){state.ending=shared.id;$('result-title').textContent=shared.name;$('result-thai').textContent=shared.thai;$('result-description').textContent=shared.desc;$('result-quote').textContent=`“${shared.quote}”`;let ix=endings.indexOf(shared)+1;let stem=['keeper','truth','voyager','shadow','guardian','wanderer','awakener'][ix-1];$('result-art').dataset.landscape=`ending/${ix}.1${stem}.jpeg`;$('result-art').dataset.portrait=`ending/${ix}.2${stem}.jpeg`;updateResultImage();$('result-traits').innerHTML='';showScreen('result-screen');}}
+ $('start-btn').onclick=()=>{showSelectError('');showScreen('character-screen');chooseCharacter(selectedCharacter);playMenuAudio()};
+ $('continue-btn').onclick=()=>{if(loadSave()){state=loadSave();selectedCharacter=state.character||'female';enterGame()}};
+ document.querySelectorAll('.character-card').forEach(c=>c.addEventListener('click',()=>chooseCharacter(c.dataset.character)));
+ $('character-confirm').onclick=startNew;
+ $('dialog-close').onclick=()=>{$('dialog-overlay').classList.add('hidden');mode='playing'};
+ $('pause-btn').onclick=()=>{if(mode==='playing'){mode='paused';$('pause-panel').classList.remove('hidden')}};
+ $('resume-btn').onclick=()=>{$('pause-panel').classList.add('hidden');mode='playing'};
+ $('save-exit-btn').onclick=()=>{state.position={x:player.position.x,z:player.position.z};state.posChapter=state.chapter;save();mode='menu';$('pause-panel').classList.add('hidden');showScreen('menu-screen');playMenuAudio()};
+ $('restart-btn').onclick=()=>{localStorage.removeItem(SAVE_KEY);location.reload()};
+ $('share-btn').onclick=shareResult;$('download-btn').onclick=downloadResult;
+ $('credit-btn').onclick=()=>{showScreen('credit-screen');playMenuAudio()};
+ $('credit-back').onclick=()=>{showScreen('result-screen');playMenuAudio()};
+ $('play-again').onclick=()=>{localStorage.removeItem(SAVE_KEY);location.reload()};
+ $('journal-btn').onclick=()=>{let panel=$('journal-panel');panel.classList.toggle('hidden');$('journal-list').innerHTML=state.memories.map((m,i)=>`<p><b>MEMORY ${i+1}</b><br>${escapeText(m)}</p>`).join('')};
+ $('journal-close').onclick=()=>$('journal-panel').classList.add('hidden');
+ $('mobile-interact').onclick=()=>{if(mode==='playing'&&nearest)openDialog(nearest)};
+ $('dialog-overlay').addEventListener('click',e=>{if(e.target===$('dialog-overlay')){}});
+ setupControls();window.addEventListener('resize',updateResultImage);
+ ensure3D(); /* last: a WebGL/three.js failure can no longer break the buttons above */
 }
-function wrapCanvas(ctx,text,x,y,maxWidth,lineHeight){
-  const words=String(text).split(" ");let line="",yy=y;
-  for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>maxWidth&&line){ctx.fillText(line,x,yy);line=word;yy+=lineHeight;}else line=test;}
-  if(line)ctx.fillText(line,x,yy);
-}
-async function shareResult(){
-  const url=shareUrl();try{if(navigator.share){await navigator.share({title:"Forgotten Island — My Result",text:"ฉันค้นพบผลลัพธ์ของตัวเองจาก Forgotten Island แล้ว ลองเล่นดูสิ",url});}else{await navigator.clipboard.writeText(url);showToast("คัดลอกลิงก์ผลลัพธ์แล้ว");}}catch(e){try{await navigator.clipboard.writeText(url);showToast("คัดลอกลิงก์ผลลัพธ์แล้ว");}catch(_){showToast("ไม่สามารถแชร์จาก Browser นี้ได้");}}
-}
-function showSharedResult(payload){
-  ui.intro.classList.add("hidden");ui.sharedResult=$("shared-result-screen");ui.sharedResult.classList.remove("hidden");
-  $("shared-title").textContent=payload.name||"A Forgotten Story";$("shared-subtitle").textContent=payload.thai||"";
-  $("shared-description").textContent=payload.desc||"";$("shared-quote").textContent=payload.quote?`“${payload.quote}”`:"";
-  gameMode="shared";
-}
-function openJournal(){
-  const list=$("journal-list");list.innerHTML="";
-  if(!state.memories.length){list.innerHTML="<p class='muted'>ยังไม่มีบันทึกความทรงจำ</p>";}
-  state.memories.forEach((m,i)=>{const d=document.createElement("div");d.className="journal-entry";d.innerHTML=`<strong>Memory ${String(i+1).padStart(2,"0")}</strong><p>${escapeHtml(m)}</p>`;list.appendChild(d);});
-  ui.journal.classList.remove("hidden");gameMode="journal";
-}
-function pauseGame(){if(gameMode!=="playing")return;gameMode="paused";ui.pause.classList.remove("hidden");saveGame();}
-function resumeGame(){ui.pause.classList.add("hidden");ui.journal.classList.add("hidden");gameMode="playing";}
-function resetGame(){localStorage.removeItem(SAVE_KEY);localStorage.removeItem(RESULT_KEY);location.href=location.pathname;}
+function escapeText(t){return String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function setupControls(){
-  window.addEventListener("keydown",e=>{
-    keys[e.code]=true;
-    if(e.code==="KeyE"||e.code==="Enter"){if(gameMode==="playing")interact();}
-    if(e.code==="Escape"){if(gameMode==="playing")pauseGame();else if(gameMode==="paused")resumeGame();}
-    if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Space"].includes(e.code))e.preventDefault();
-  });
-  window.addEventListener("keyup",e=>keys[e.code]=false);
-  window.addEventListener("blur",()=>{keys={};move={x:0,z:0};});
-
-  // A short tap selects a visible memory; a drag rotates the camera.
-  let dragging=false,lastX=0,lastY=0,startX=0,startY=0,activePointer=null,moved=false;
-  const tapInteract=(clientX,clientY)=>{
-    if(gameMode!=="playing"||!camera||!player)return;
-    const rect=canvas.getBoundingClientRect();
-    const pointer=new THREE.Vector2(((clientX-rect.left)/rect.width)*2-1,-((clientY-rect.top)/rect.height)*2+1);
-    raycaster.setFromCamera(pointer,camera);
-    const hits=raycaster.intersectObjects(interactables.filter(o=>o.visible),true);
-    for(const hit of hits){
-      let target=hit.object;
-      while(target&&!target.userData?.scenarioId)target=target.parent;
-      if(!target||player.position.distanceTo(target.position)>7.5)continue;
-      if(state.discovered.includes(target.userData.id))continue;
-      nearest=target;interact();return;
-    }
-  };
-  canvas.style.touchAction="none";
-  canvas.addEventListener("pointerdown",e=>{
-    if(gameMode!=="playing")return;
-    dragging=true;moved=false;activePointer=e.pointerId;
-    lastX=startX=e.clientX;lastY=startY=e.clientY;
-    try{canvas.setPointerCapture(e.pointerId);}catch(_){ }
-  });
-  canvas.addEventListener("pointermove",e=>{
-    if(!dragging||e.pointerId!==activePointer||gameMode!=="playing")return;
-    const dx=e.clientX-lastX,dy=e.clientY-lastY;
-    if(Math.hypot(e.clientX-startX,e.clientY-startY)>8)moved=true;
-    lastX=e.clientX;lastY=e.clientY;
-    yaw-=dx*.004;
-    // Dragging upward looks upward on both mouse and touch devices.
-    pitch=THREE.MathUtils.clamp(pitch+dy*.002,-.1,.65);
-  });
-  const finishCanvasPointer=e=>{
-    if(e.pointerId!==activePointer)return;
-    if(dragging&&!moved&&e.pointerType!=="mouse")tapInteract(e.clientX,e.clientY);
-    dragging=false;activePointer=null;
-  };
-  canvas.addEventListener("pointerup",finishCanvasPointer);
-  canvas.addEventListener("pointercancel",()=>{dragging=false;activePointer=null;});
-  canvas.addEventListener("lostpointercapture",()=>{dragging=false;activePointer=null;});
-
-  $("new-game").addEventListener("click",()=>startGame(false));
-  $("continue-game").addEventListener("click",()=>startGame(true));
-  $("menu-button").addEventListener("click",pauseGame);
-  $("resume-button").addEventListener("click",resumeGame);
-  $("journal-button").addEventListener("click",openJournal);
-  $("journal-close").addEventListener("click",()=>{ui.journal.classList.add("hidden");gameMode="paused";});
-  $("save-title-button").addEventListener("click",()=>{saveGame();ui.pause.classList.add("hidden");ui.hud.classList.add("hidden");ui.game.classList.add("hidden");ui.intro.classList.remove("hidden");gameMode="intro";});
-  $("download-result").addEventListener("click",downloadCard);
-  $("share-result").addEventListener("click",shareResult);
-  $("replay-game").addEventListener("click",resetGame);
-  $("play-shared").addEventListener("click",resetGame);
-
-  // Pointer-captured joystick works with touch, pen and mouse, including when the finger leaves its circle.
-  const joy=$("joystick"),knob=$("joystick-knob");
-  let joyPointer=null,center={x:0,y:0};
-  joy.addEventListener("pointerdown",e=>{
-    if(gameMode!=="playing")return;
-    joyPointer=e.pointerId;
-    const r=joy.getBoundingClientRect();center={x:r.left+r.width/2,y:r.top+r.height/2};
-    try{joy.setPointerCapture(e.pointerId);}catch(_){ }
-    e.preventDefault();
-  });
-  joy.addEventListener("pointermove",e=>{
-    if(e.pointerId!==joyPointer)return;
-    let dx=e.clientX-center.x,dy=e.clientY-center.y;
-    const max=Math.max(24,joy.clientWidth*.34),len=Math.hypot(dx,dy);
-    if(len>max){dx=dx/len*max;dy=dy/len*max;}
-    knob.style.transform=`translate(${dx}px,${dy}px)`;
-    move.x=dx/max;move.z=dy/max;e.preventDefault();
-  });
-  const releaseJoy=e=>{
-    if(e&&e.pointerId!==joyPointer)return;
-    joyPointer=null;move={x:0,z:0};knob.style.transform="translate(0,0)";
-  };
-  joy.addEventListener("pointerup",releaseJoy);joy.addEventListener("pointercancel",releaseJoy);joy.addEventListener("lostpointercapture",releaseJoy);
-  $("mobile-interact").addEventListener("click",interact);
-  isMobile=("ontouchstart" in window)||navigator.maxTouchPoints>0;
-  if(isMobile)$("mobile-controls").classList.remove("hidden");
+ window.addEventListener('keydown',e=>{keys[e.code]=true;if(mode==='dialogue'){const ix={Digit1:0,Digit2:1,Digit3:2,Digit4:3,KeyA:0,KeyB:1,KeyC:2,KeyD:3}[e.code];if(ix!==undefined){const b=document.querySelectorAll('.npc-choice')[ix];if(b)b.click()}}if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code))e.preventDefault();if(e.code==='KeyE'||e.code==='Enter'){if(mode==='playing'&&nearest)openDialog(nearest)}if(e.code==='Escape'&&mode==='playing'){$('pause-btn').click()}});
+ window.addEventListener('keyup',e=>keys[e.code]=false);window.addEventListener('blur',()=>{keys={};move={x:0,z:0}});
+ const canvas=$('game-canvas');canvas.addEventListener('pointerdown',e=>{if(mode!=='playing')return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,sx:e.clientX,sy:e.clientY,moved:false};canvas.setPointerCapture(e.pointerId)});
+ canvas.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;let dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(e.clientX-(drag.sx??e.clientX),e.clientY-(drag.sy??e.clientY))>5)drag.moved=true;yaw-=dx*.005;pitch=THREE.MathUtils.clamp(pitch+dy*.003,-.1,.9);drag.x=e.clientX;drag.y=e.clientY});
+ canvas.addEventListener('wheel',e=>{if(mode!=='playing')return;e.preventDefault();CAM.dist=THREE.MathUtils.clamp(CAM.dist+e.deltaY*.006,5,15)},{passive:false});
+ canvas.addEventListener('pointerup',e=>{if(drag&&drag.id===e.pointerId&&!drag.moved&&e.pointerType!=='mouse'&&nearest)openDialog(nearest);drag=null});
+ const joy=$('joystick'),knob=$('joystick-knob');let jid=null,center={x:0,y:0};
+ joy.addEventListener('pointerdown',e=>{jid=e.pointerId;let r=joy.getBoundingClientRect();center={x:r.left+r.width/2,y:r.top+r.height/2};joy.setPointerCapture(e.pointerId);e.preventDefault()});
+ joy.addEventListener('pointermove',e=>{if(jid!==e.pointerId)return;let dx=e.clientX-center.x,dy=e.clientY-center.y,max=joy.clientWidth*.34,l=Math.hypot(dx,dy);if(l>max){dx=dx/l*max;dy=dy/l*max}knob.style.transform=`translate(${dx}px,${dy}px)`;move={x:dx/max,z:dy/max}});
+ const release=e=>{if(e&&e.pointerId!==jid)return;jid=null;move={x:0,z:0};knob.style.transform='translate(0,0)'};joy.addEventListener('pointerup',release);joy.addEventListener('pointercancel',release);
 }
-function init(){
-  const params=new URLSearchParams(location.search);
-  if(params.has("result")){
-    try{const p=JSON.parse(decodeURIComponent(escape(atob(params.get("result")))));showSharedResult(p);}catch(e){ui.intro.classList.remove("hidden");}
-  }else{
-    const saved=loadGame();
-    if(saved&&!saved.completed){$("continue-game").classList.remove("hidden");}
-  }
-  init3D();setupControls();
+function shareResult(){
+ const ending=state.ending;let url=new URL(location.href);url.search='';url.searchParams.set('ending',ending);
+ const text=`ฉันได้ผลลัพธ์ ${$('result-title').textContent} จาก Forgotten Island ลองค้นหาตัวตนของคุณดู`;
+ if(navigator.share)navigator.share({title:'Forgotten Island',text,url:url.href}).catch(()=>{});
+ else if(navigator.clipboard)navigator.clipboard.writeText(url.href).then(()=>toast('คัดลอกลิงก์ผลลัพธ์แล้ว'));
 }
-init();
+function downloadResult(){
+ const img=$('result-art');let c=document.createElement('canvas');c.width=1200;c.height=675;let ctx=c.getContext('2d');let image=new Image();image.onload=()=>{ctx.drawImage(image,0,0,1200,675);ctx.fillStyle='rgba(15,9,28,.72)';ctx.fillRect(0,470,1200,205);ctx.fillStyle='#fff';ctx.font='bold 54px Georgia';ctx.fillText($('result-title').textContent,70,550);ctx.font='28px sans-serif';ctx.fillText($('result-thai').textContent,70,600);ctx.font='18px sans-serif';ctx.fillText('Kittiya Asaisart  ·  Thanathon Prayoonpranich',70,645);let a=document.createElement('a');a.download='forgotten-island-result.png';a.href=c.toDataURL('image/png');a.click()};image.src=img.src;
+}
+window.addEventListener('DOMContentLoaded',setup);
