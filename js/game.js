@@ -2420,7 +2420,7 @@ function updateObjective(){
  const near=nearest&&nearest.userData.id===sp.id;
  const a=I.t('stepOf',done+1,steps.length,state.chapter),b=I.spot(sp).step,c=near?I.t('arrived'):I.t('distance',Math.round(d));
  if($('obj-step').textContent!==a)$('obj-step').textContent=a;
- if($('obj-text').textContent!==b)$('obj-text').textContent=b;
+ if($('obj-text').textContent!==b){$('obj-text').textContent=b;const ob=$('objective');ob.classList.remove('flash');void ob.offsetWidth;ob.classList.add('flash')}
  if($('obj-dist').textContent!==c)$('obj-dist').textContent=c;
 }
 function animate(){
@@ -2431,6 +2431,36 @@ function animate(){
  if(character)character.updateAnimation(dt);
  updateCamera(false);
  renderer.render(scene,camera)
+}
+/* one interact button (bottom centre): E key, click/tap on this button, or click/tap on the item itself */
+let hintKey='';
+function updateInteractButton(){
+ const el=$('interact-hint');el.classList.toggle('hidden',!nearest);
+ if(!nearest){hintKey='';return}
+ const nid=nearest.userData.id,key=I.lang+'|'+nid;if(key===hintKey)return;hintKey=key;
+ const sp0=chapterSpots.flat().find(x=>x.id===nid),label=sp0?I.spot(sp0).label:nearest.userData.label;
+ el.innerHTML=`<span class="kcap">E</span><span class="hint-act">${escapeText(I.t('explore'))}</span><span class="hint-name">${escapeText(label)}</span>`;
+}
+/* click / tap on an item (its marker beam, orb or the figure standing under it) */
+const _pv=()=>new THREE.Vector3();
+function itemAtScreen(cx,cy,touch){
+ if(!camera||!interactables.length)return null;
+ const rect=$('game-canvas').getBoundingClientRect(),R=touch?78:52;let best=null,bd=R;
+ interactables.forEach(o=>{
+  if(!o.visible)return;
+  for(let h=0;h<=5.2;h+=.65){
+   const v=_pv().set(o.position.x,o.position.y+h,o.position.z).project(camera);
+   if(!isFinite(v.x)||v.z>1)continue;
+   const d=Math.hypot((v.x*.5+.5)*rect.width+rect.left-cx,(-v.y*.5+.5)*rect.height+rect.top-cy);
+   if(d<bd){bd=d;best=o}
+  }
+ });
+ return best;
+}
+function clickItem(cx,cy,touch){
+ const o=itemAtScreen(cx,cy,touch);if(!o)return false;
+ if(nearest===o)openDialog(o);else toast(I.t('tooFar'));
+ return true;
 }
 function updatePlayer(dt){
  /* input: f = forward (W / up), s = right (D / right). Camera sits behind the player at angle `yaw`, so
@@ -2454,10 +2484,11 @@ function updatePlayer(dt){
  player.position.y=curMap.heightAt(player.position.x,player.position.z)+footOffset;
  nearest=null;let best=Infinity;
  interactables.forEach(o=>{if(!o.visible)return;let d=Math.hypot(player.position.x-o.position.x,player.position.z-o.position.z);if(d<o.userData.radius&&d<best){best=d;nearest=o}});
- $('interact-hint').classList.toggle('hidden',!nearest);$('mobile-interact').classList.toggle('hidden',!nearest);if(nearest){const nid=nearest.userData.id,sp0=chapterSpots.flat().find(x=>x.id===nid);$('interact-hint').textContent=I.t('hintNear',sp0?I.spot(sp0).label:nearest.userData.label)}
+ updateInteractButton();
  updateObjective();
  if(performance.now()-(state.lastSave||0)>6000){state.position={x:player.position.x,z:player.position.z};state.posChapter=state.chapter;save();state.lastSave=performance.now()}
 }
+const CHOICE_DELAY=850;let choiceReadyAt=0,choiceTimer=null,memTimer=null,memTimer2=null;
 function openDialog(obj){
  const id=obj.userData.id,scenario=scenarios.find(s=>s.id===id);if(!scenario)return;
  if(state.choices[id])return;
@@ -2471,8 +2502,12 @@ function openDialog(obj){
  scenario.choices.forEach((choice,i)=>{
   const letter=String.fromCharCode(65+i);let b=document.createElement('button');b.type='button';b.className='npc-choice';
   b.textContent=sc.choices[i].label;   /* choice text only (the A-D letter is kept internally for saving) */
-  b.addEventListener('click',()=>choose(choice,letter));list.appendChild(b)
+  b.addEventListener('click',()=>{if(performance.now()<choiceReadyAt)return;choose(choice,letter)});list.appendChild(b)
  });
+ /* short lock so an accidental touch / the click that opened the dialog cannot pick an answer */
+ choiceReadyAt=performance.now()+CHOICE_DELAY;list.classList.add('locked');
+ clearTimeout(choiceTimer);choiceTimer=setTimeout(()=>list.classList.remove('locked'),CHOICE_DELAY);
+ $('dialog-bg').scrollTop=0;
  $('dialog-overlay').classList.remove('hidden');
 }
 function choose(choice,letter){
@@ -2480,10 +2515,18 @@ function choose(choice,letter){
  state.choices[activeScenario.id]=letter;state.flags.push(choice.flag);state.memories.push(choice.memory);
  state.discovered.push(activeScenario.id);let count=Object.keys(state.choices).length;
  interactables.forEach(o=>{if(o.userData.id===activeScenario.id)o.visible=false});
+ showMemoryUpdate(I.scenario(activeScenario).choices[letter.charCodeAt(0)-65].memory);
  $('dialog-overlay').classList.add('hidden');activeScenario=null;mode='playing';save();
  if(count===3||count===7||count===10){let next=state.chapter+1;runStory(['end'+state.chapter,'ch'+next],()=>transitionChapter(next))}
  else if(count>=12){runStory(['end4','final','ending_open'],()=>finishGame())}
- else toast(I.t('toastSaved'));
+}
+/* "memory updated" note: shows what was written into the journal for ~3.4 s, then fades out */
+function showMemoryUpdate(text){
+ const el=$('memory-toast');if(!el||!text)return;
+ clearTimeout(memTimer);clearTimeout(memTimer2);
+ $('memory-text').textContent=text;el.classList.remove('hidden','out');
+ void el.offsetWidth;el.classList.add('show');
+ memTimer=setTimeout(()=>{el.classList.remove('show');el.classList.add('out');memTimer2=setTimeout(()=>el.classList.add('hidden'),800)},3400);
 }
 function transitionChapter(next){
  state.chapter=next;
@@ -2574,7 +2617,7 @@ function setup(){
  const fsb=$('fs-btn');if(fsb){if(fsSupported()){fsb.onclick=toggleFullscreen}else fsb.classList.add('hidden')}
  ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(resize,120)));
  if(window.visualViewport)visualViewport.addEventListener('resize',()=>setTimeout(resize,80));
- $('mobile-interact').onclick=()=>{if(mode==='playing'&&nearest)openDialog(nearest)};
+ $('interact-hint').addEventListener('click',()=>{if(mode==='playing'&&nearest)openDialog(nearest)});
  $('dialog-overlay').addEventListener('click',e=>{if(e.target===$('dialog-overlay')){}});
  setupControls();window.addEventListener('resize',updateResultImage);
  ensure3D(); /* last: a WebGL/three.js failure can no longer break the buttons above */
@@ -2593,7 +2636,9 @@ function setupControls(){
  canvas.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;if(e.pointerType==='mouse'&&e.buttons===0){drag=null;return}let dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(e.clientX-(drag.sx??e.clientX),e.clientY-(drag.sy??e.clientY))>5)drag.moved=true;yaw-=dx*.005;pitch=THREE.MathUtils.clamp(pitch+dy*.003,-.1,.9);drag.x=e.clientX;drag.y=e.clientY});
  canvas.addEventListener('wheel',e=>{if(mode!=='playing')return;e.preventDefault();CAM.dist=THREE.MathUtils.clamp(CAM.dist+e.deltaY*.006,5,15)},{passive:false});
  canvas.addEventListener('pointercancel',()=>{drag=null});canvas.addEventListener('lostpointercapture',()=>{drag=null});
- canvas.addEventListener('pointerup',e=>{if(drag&&drag.id===e.pointerId&&!drag.moved&&e.pointerType!=='mouse'&&nearest)openDialog(nearest);drag=null});
+ canvas.addEventListener('pointerup',e=>{if(drag&&drag.id===e.pointerId&&!drag.moved&&mode==='playing'&&(e.pointerType!=='mouse'||e.button===0))clickItem(e.clientX,e.clientY,e.pointerType!=='mouse');drag=null});
+ /* pointer cursor while the mouse is over an item */
+ canvas.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||drag||mode!=='playing')return;const over=!!itemAtScreen(e.clientX,e.clientY,false);if(over!==canvas._over){canvas._over=over;canvas.style.cursor=over?'pointer':''}});
  const joy=$('joystick'),knob=$('joystick-knob');let jid=null,center={x:0,y:0};
  joy.addEventListener('pointerdown',e=>{jid=e.pointerId;let r=joy.getBoundingClientRect();center={x:r.left+r.width/2,y:r.top+r.height/2};joy.setPointerCapture(e.pointerId);e.preventDefault()});
  joy.addEventListener('pointermove',e=>{if(jid!==e.pointerId)return;let dx=e.clientX-center.x,dy=e.clientY-center.y,max=joy.clientWidth*.34,l=Math.hypot(dx,dy);if(l>max){dx=dx/l*max;dy=dy/l*max}knob.style.transform=`translate(${dx}px,${dy}px)`;move={x:dx/max,z:dy/max}});
@@ -2616,13 +2661,14 @@ function roundRect(ctx,x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+
 function loadImg(src){return new Promise(res=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>res(null);im.src=src})}
 /* ---------- result card: pre-made portrait images (1080x1920) in /result, one per ending ---------- */
 const RESULT_IMAGES={keeper:'result/result-1-keeper.png',truth:'result/result-2-truth.png',voyager:'result/result-3-voyager.png',shadow:'result/result-4-shadow.png',guardian:'result/result-5-guardian.png',wanderer:'result/result-6-wanderer.png',awakener:'result/result-7-awakener.png'};
+const EN_RESULT_DIR='result/result eng version/';   /* English cards live in result/result eng version/ */
 function downloadResult(){
- /* ready-made result card: Thai in result/, English in result/en/ (falls back to the Thai card if the English one is missing) */
+ /* ready-made result card: Thai in result/, English in result/result eng version/ (falls back to the Thai card if the English one is missing) */
  const id=state.ending,thSrc=RESULT_IMAGES[id];
  if(!thSrc){toast(I.t('noImage'));return}
- const src=I.lang==='en'?thSrc.replace('result/','result/en/'):thSrc;
+ const src=I.lang==='en'?thSrc.replace('result/',EN_RESULT_DIR):thSrc;
  const img=$('save-img'),a=$('save-link');let fellBack=false;
- const point=u=>{img.src=u;a.href=u;a.download='forgotten-island-'+id+(I.lang==='en'&&u===src?'-en':'')+'.png'};
+ const point=u=>{img.src=encodeURI(u);a.href=encodeURI(u);a.download='forgotten-island-'+id+(I.lang==='en'&&u===src?'-en':'')+'.png'};
  img.onerror=()=>{if(src!==thSrc&&!fellBack){fellBack=true;point(thSrc);return}$('save-modal').classList.add('hidden');toast(I.t('imageFail'))};
  point(src);
  $('save-modal').classList.remove('hidden');

@@ -75,13 +75,12 @@
    <div><small>FORGOTTEN ISLAND</small><strong id="chapter-name">CHAPTER 01 · THE SHORE</strong></div>
    <div class="hud-actions"><button id="fs-btn" class="hud-icon" aria-label="เต็มจอ" data-i18n-aria="fullscreen">⛶</button><button id="journal-btn" class="hud-icon" aria-label="บันทึก" data-i18n-aria="journalLabel">▤</button><button id="pause-btn" class="hud-icon" aria-label="หยุดเกม" data-i18n-aria="pauseLabel">Ⅱ</button></div>
   </header>
-  <div class="objective"><span id="obj-arrow" class="obj-arrow" aria-hidden="true">▲</span><div class="obj-body"><small id="obj-step" data-i18n="objStep1">ขั้นที่ 1</small><strong id="obj-text" data-i18n="objDefault">สำรวจเกาะและค้นหาความทรงจำ</strong><em id="obj-dist"></em></div></div>
-  <div id="interact-hint" class="interact-hint hidden" data-i18n="hint">E / แตะ เพื่อสำรวจ</div>
+  <div id="objective" class="objective"><span id="obj-arrow" class="obj-arrow" aria-hidden="true"><svg viewBox="0 0 48 48" focusable="false"><path d="M24 3 42 27H30v18H18V27H6z"/></svg></span><div class="obj-body"><div class="obj-top"><span class="obj-tag" data-i18n="objLabel">เป้าหมายต่อไป</span><small id="obj-step" data-i18n="objStep1">ขั้นที่ 1</small></div><strong id="obj-text" data-i18n="objDefault">สำรวจเกาะและค้นหาความทรงจำ</strong><em id="obj-dist"></em></div></div>
+  <button id="interact-hint" type="button" class="interact-hint hidden"></button>
   <div id="chapter-toast" class="chapter-toast hidden"></div>
   <div id="toast" class="toast hidden"></div>
   <div id="mobile-controls" class="mobile-controls">
    <div id="joystick" class="joystick"><div id="joystick-knob" class="joystick-knob"></div></div>
-   <button id="mobile-interact" class="mobile-interact hidden" data-i18n="explore">สำรวจ</button>
   </div>
  </div>
  <div id="dialog-overlay" class="dialog-overlay hidden">
@@ -89,10 +88,10 @@
    <div class="npc-shade"></div>
    <img id="dialog-npc" class="npc-portrait" alt="">
    <div class="npc-ui">
-    <div id="dialog-choices" class="npc-choices"></div>
     <div id="dialog-kicker" class="eyebrow npc-kicker">MEMORY 01 / 12</div>
     <h2 id="dialog-title" class="npc-name">เสียงจากอีกฝั่ง</h2>
     <p id="dialog-text" class="npc-text"></p>
+    <div id="dialog-choices" class="npc-choices"></div>
     <button id="dialog-close" type="button" class="dialog-close" data-i18n="closeMemory">ปิดบันทึก</button>
    </div>
   </div>
@@ -123,6 +122,7 @@
  </div>
 </section>
 
+<div id="memory-toast" class="memory-toast hidden" role="status" aria-live="polite"><span class="mem-ico" aria-hidden="true">▤</span><div><small data-i18n="memUpdated">บันทึกความทรงจำอัพเดท</small><p id="memory-text"></p></div></div>
 <div id="save-modal" class="save-modal hidden" role="dialog" aria-label="บันทึกผลลัพธ์">
  <div class="save-card"><img id="save-img" alt="ภาพผลลัพธ์ Forgotten Island"><p class="save-hint"><span class="hint-touch" data-i18n="saveTouch">กดค้างที่ภาพ แล้วเลือก “บันทึกรูปภาพ”</span><span class="hint-mouse" data-i18n="saveMouse">คลิกขวาที่ภาพเพื่อบันทึก หรือกดปุ่มด้านล่าง</span></p>
  <div class="save-actions"><a id="save-link" class="primary-btn" download="forgotten-island-result.jpg" data-i18n="saveFile">ดาวน์โหลดไฟล์ภาพ</a><button id="save-close" class="secondary-btn" data-i18n="close">ปิด</button></div></div>
