@@ -2219,6 +2219,7 @@ const endings = [
 ];
 
 const $=id=>document.getElementById(id);
+const I=window.I18N;
 const traits={empathy:'Empathy',curiosity:'Curiosity',courage:'Courage',trust:'Trust',independence:'Independence',rationality:'Rationality',care:'Care',honesty:'Honesty'};
 const chapterNames=['The Shore','The Whispers','The Truth','The Last Choice'];
 const chapterMoods=[
@@ -2256,6 +2257,7 @@ function toggleFullscreen(){
 
 /* ---------- BGM (single owner: only ONE track can ever be playing) ---------- */
 const AUDIO_EXTS=['mp3','m4a','ogg','wav'];
+const bgmVol=()=>I.volume.get();   /* music volume, default 40%, adjustable from the menu / pause panel */
 const VOLUME_OK=(()=>{try{const t=new Audio();t.volume=.5;return Math.abs(t.volume-.5)<.01}catch(e){return false}})(); /* iOS/iPadOS: volume is read-only */
 let audioSuspended=false;
 function setSoundHint(show){const el=$('sound-hint');if(el)el.classList.toggle('hidden',!show)}
@@ -2295,13 +2297,13 @@ function setAudio(track,loop=true){
  audioPlayers.push(next);audio=next;playAudio(next);
  if(VOLUME_OK&&olds.length){
   audioFade=setInterval(()=>{
-   next.volume=Math.min(.55,next.volume+.055);
+   next.volume=Math.min(bgmVol(),next.volume+.055);
    olds.forEach(o=>{o.volume=Math.max(0,o.volume-.085)});
-   if(next.volume>=.55){clearInterval(audioFade);audioFade=null}
+   if(next.volume>=bgmVol()){clearInterval(audioFade);audioFade=null}
   },90);
   setTimeout(()=>olds.forEach(killAudio),1100);        /* whatever happens, old tracks are stopped for good */
  }else if(VOLUME_OK){
-  audioFade=setInterval(()=>{next.volume=Math.min(.55,next.volume+.055);if(next.volume>=.55){clearInterval(audioFade);audioFade=null}},90);
+  audioFade=setInterval(()=>{next.volume=Math.min(bgmVol(),next.volume+.055);if(next.volume>=bgmVol()){clearInterval(audioFade);audioFade=null}},90);
  }else next.volume=1;
 }
 function suspendAudio(){audioSuspended=true;audioPlayers.forEach(a=>{try{a.pause()}catch(e){}})}
@@ -2410,13 +2412,13 @@ function nextSpot(){return chapterSpots[state.chapter-1].find(sp=>!state.discove
 function updateObjective(){
  const steps=chapterSpots[state.chapter-1],sp=nextSpot();if(!player)return;
  const done=steps.filter(x=>state.discovered.includes(x.id)).length;
- if(!sp){$('obj-step').textContent=`CHAPTER 0${state.chapter} · เสร็จสิ้น`;$('obj-text').textContent='ความทรงจำของบทนี้ครบแล้ว';$('obj-dist').textContent='';return}
+ if(!sp){$('obj-step').textContent=`CHAPTER 0${state.chapter} · ${I.t('complete')}`;$('obj-text').textContent=I.t('chapterDone');$('obj-dist').textContent='';return}
  const o=interactables.find(i=>i.userData.id===sp.id);if(!o)return;
  const dx=o.position.x-player.position.x,dz=o.position.z-player.position.z,d=Math.hypot(dx,dz);
  const fx=-Math.sin(yaw),fz=-Math.cos(yaw),rx=Math.cos(yaw),rz=-Math.sin(yaw);
  $('obj-arrow').style.transform=`rotate(${Math.atan2(dx*rx+dz*rz,dx*fx+dz*fz)}rad)`;
  const near=nearest&&nearest.userData.id===sp.id;
- const a=`ขั้นที่ ${done+1} / ${steps.length} · CHAPTER 0${state.chapter}`,b=sp.step,c=near?'ถึงแล้ว กด E หรือแตะปุ่ม "สำรวจ"':`อีกประมาณ ${Math.round(d)} เมตร`;
+ const a=I.t('stepOf',done+1,steps.length,state.chapter),b=I.spot(sp).step,c=near?I.t('arrived'):I.t('distance',Math.round(d));
  if($('obj-step').textContent!==a)$('obj-step').textContent=a;
  if($('obj-text').textContent!==b)$('obj-text').textContent=b;
  if($('obj-dist').textContent!==c)$('obj-dist').textContent=c;
@@ -2452,7 +2454,7 @@ function updatePlayer(dt){
  player.position.y=curMap.heightAt(player.position.x,player.position.z)+footOffset;
  nearest=null;let best=Infinity;
  interactables.forEach(o=>{if(!o.visible)return;let d=Math.hypot(player.position.x-o.position.x,player.position.z-o.position.z);if(d<o.userData.radius&&d<best){best=d;nearest=o}});
- $('interact-hint').classList.toggle('hidden',!nearest);$('mobile-interact').classList.toggle('hidden',!nearest);if(nearest)$('interact-hint').textContent=`E / แตะ เพื่อสำรวจ · ${nearest.userData.label}`;
+ $('interact-hint').classList.toggle('hidden',!nearest);$('mobile-interact').classList.toggle('hidden',!nearest);if(nearest){const nid=nearest.userData.id,sp0=chapterSpots.flat().find(x=>x.id===nid);$('interact-hint').textContent=I.t('hintNear',sp0?I.spot(sp0).label:nearest.userData.label)}
  updateObjective();
  if(performance.now()-(state.lastSave||0)>6000){state.position={x:player.position.x,z:player.position.z};state.posChapter=state.chapter;save();state.lastSave=performance.now()}
 }
@@ -2464,11 +2466,11 @@ function openDialog(obj){
  $('dialog-bg').style.backgroundImage=`url("${encodeURI(`${base}${n}.2.jpeg`)}")`;
  const portrait=$('dialog-npc');portrait.onerror=()=>{portrait.style.visibility='hidden'};portrait.onload=()=>{portrait.style.visibility='visible'};portrait.src=encodeURI(`${base}${n}.1.png`);
  $('dialog-kicker').textContent=`MEMORY ${Object.keys(state.choices).length+1} / 12 · CHAPTER ${state.chapter}`;
- $('dialog-title').textContent=scenario.title;$('dialog-text').textContent=scenario.text;
+ const sc=I.scenario(scenario);$('dialog-title').textContent=sc.title;$('dialog-text').textContent=sc.text;
  let list=$('dialog-choices');list.innerHTML='';
  scenario.choices.forEach((choice,i)=>{
   const letter=String.fromCharCode(65+i);let b=document.createElement('button');b.type='button';b.className='npc-choice';
-  b.textContent=choice.label;   /* choice text only (the A-D letter is kept internally for saving) */
+  b.textContent=sc.choices[i].label;   /* choice text only (the A-D letter is kept internally for saving) */
   b.addEventListener('click',()=>choose(choice,letter));list.appendChild(b)
  });
  $('dialog-overlay').classList.remove('hidden');
@@ -2479,9 +2481,9 @@ function choose(choice,letter){
  state.discovered.push(activeScenario.id);let count=Object.keys(state.choices).length;
  interactables.forEach(o=>{if(o.userData.id===activeScenario.id)o.visible=false});
  $('dialog-overlay').classList.add('hidden');activeScenario=null;mode='playing';save();
- if(count===3||count===7||count===10){let next=state.chapter+1;transitionChapter(next)}
- else if(count>=12)finishGame();
- else toast('ความทรงจำถูกบันทึกแล้ว');
+ if(count===3||count===7||count===10){let next=state.chapter+1;runStory(['end'+state.chapter,'ch'+next],()=>transitionChapter(next))}
+ else if(count>=12){runStory(['end4','final','ending_open'],()=>finishGame())}
+ else toast(I.t('toastSaved'));
 }
 function transitionChapter(next){
  state.chapter=next;
@@ -2512,7 +2514,7 @@ function endingFor(){
  return endings.find(e=>e.id===best);
 }
 function finishGame(){
- state.completed=true;let ending=endingFor();state.ending=ending.id;save();mode='ending';$('result-title').textContent=ending.name;$('result-thai').textContent=ending.thai;$('result-description').textContent=ending.desc;$('result-quote').textContent=`“${ending.quote}”`;
+ state.completed=true;let ending=endingFor();state.ending=ending.id;save();mode='ending';renderEndingText(ending);
  let idx=endings.indexOf(ending)+1;let landscape=`ending/${idx}.1${idx===1?'keeper':idx===2?'truth':idx===3?'voyager':idx===4?'shadow':idx===5?'guardian':idx===6?'wanderer':'awakener'}.jpeg`;
  let portrait=landscape.replace('.1','.2');
  $('result-art').dataset.landscape=landscape;$('result-art').dataset.portrait=portrait;updateResultImage();
@@ -2522,11 +2524,11 @@ function finishGame(){
 }
 function updateResultImage(){let img=$('result-art');let portrait=matchMedia('(orientation: portrait)').matches;let src=portrait?img.dataset.portrait:img.dataset.landscape;img.src=src;$('result-bg').style.backgroundImage=`url("${encodeURI(src)}")`}
 function toast(s){$('toast').textContent=s;$('toast').classList.remove('hidden');setTimeout(()=>$('toast').classList.add('hidden'),2300)}
-function startNew(){state=freshState();state.started=true;state.character=selectedCharacter;save();enterGame()}
+function startNew(){state=freshState();state.started=true;state.character=selectedCharacter;save();runStory(['opening','ch1'],()=>enterGame())}
 function enterGame(){
  if(!ensure3D()){
   mode='menu';showScreen('character-screen');
-  showSelectError('เริ่มระบบ 3D ไม่สำเร็จ กรุณาตรวจสอบอินเทอร์เน็ต (ต้องโหลด three.js) หรือเปิด Hardware Acceleration ใน Browser แล้วรีเฟรชหน้านี้');
+  showSelectError(I.t('err3d'));
   return;
  }
  showSelectError('');
@@ -2536,7 +2538,9 @@ function enterGame(){
  const p=state.position,ok=state.posChapter===state.chapter&&p&&isFinite(p.x)&&isFinite(p.z);
  if(ok){placePlayer(p.x,p.z);yaw=Math.PI;pitch=.28;updateCamera(true)}else placeAtStart();
  $('chapter-name').textContent=`CHAPTER 0${state.chapter} · ${chapterNames[state.chapter-1].toUpperCase()}`;resize();
- toast('W A S D เดิน · ลากเมาส์/นิ้วเพื่อหมุนกล้อง · E สำรวจ');
+ toast(I.t('toastControls'));
+ /* a saved game that stopped between two chapters (all memories found, story not yet shown) moves on now */
+ if(!nextSpot()){if(state.chapter<4)transitionChapter(state.chapter+1);else if(!state.completed)finishGame()}
 }
 let selectedCharacter='female';
 function chooseCharacter(type){
@@ -2551,7 +2555,7 @@ function setup(){
  playMenuAudio();armAudioUnlock();
  $('continue-btn').hidden=!(state.started&&!state.completed);
  const sharedId=new URLSearchParams(location.search).get('ending');
- if(sharedId){const shared=endings.find(e=>e.id===sharedId);if(shared){state.ending=shared.id;$('result-title').textContent=shared.name;$('result-thai').textContent=shared.thai;$('result-description').textContent=shared.desc;$('result-quote').textContent=`“${shared.quote}”`;let ix=endings.indexOf(shared)+1;let stem=['keeper','truth','voyager','shadow','guardian','wanderer','awakener'][ix-1];$('result-art').dataset.landscape=`ending/${ix}.1${stem}.jpeg`;$('result-art').dataset.portrait=`ending/${ix}.2${stem}.jpeg`;updateResultImage();$('result-traits').innerHTML='';showScreen('result-screen');}}
+ if(sharedId){const shared=endings.find(e=>e.id===sharedId);if(shared){state.ending=shared.id;renderEndingText(shared);let ix=endings.indexOf(shared)+1;let stem=['keeper','truth','voyager','shadow','guardian','wanderer','awakener'][ix-1];$('result-art').dataset.landscape=`ending/${ix}.1${stem}.jpeg`;$('result-art').dataset.portrait=`ending/${ix}.2${stem}.jpeg`;updateResultImage();$('result-traits').innerHTML='';showScreen('result-screen');}}
  $('start-btn').onclick=()=>{if(IS_TOUCH)enterFullscreen();showSelectError('');showScreen('character-screen');chooseCharacter(selectedCharacter);playMenuAudio()};
  $('continue-btn').onclick=()=>{if(loadSave()){state=loadSave();selectedCharacter=state.character||'female';enterGame()}};
  document.querySelectorAll('.character-card').forEach(c=>c.addEventListener('click',()=>chooseCharacter(c.dataset.character)));
@@ -2565,7 +2569,7 @@ function setup(){
  $('credit-btn').onclick=()=>{showScreen('credit-screen');playMenuAudio()};
  $('credit-back').onclick=()=>{showScreen('result-screen');playMenuAudio()};
  $('play-again').onclick=()=>{localStorage.removeItem(SAVE_KEY);location.reload()};
- $('journal-btn').onclick=()=>{let panel=$('journal-panel');panel.classList.toggle('hidden');$('journal-list').innerHTML=state.memories.map((m,i)=>`<p><b>MEMORY ${i+1}</b><br>${escapeText(m)}</p>`).join('')};
+ $('journal-btn').onclick=()=>{let panel=$('journal-panel');panel.classList.toggle('hidden');renderJournal()};
  $('journal-close').onclick=$('journal-close2').onclick=()=>$('journal-panel').classList.add('hidden');
  const fsb=$('fs-btn');if(fsb){if(fsSupported()){fsb.onclick=toggleFullscreen}else fsb.classList.add('hidden')}
  ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>setTimeout(resize,120)));
@@ -2597,9 +2601,9 @@ function setupControls(){
 }
 function shareResult(){
  const ending=state.ending;const url=new URL('share/'+ending+'.html',location.href);/* static page with per-ending thumbnail, redirects to ?ending= */
- const text=`ฉันได้ผลลัพธ์ ${$('result-title').textContent} จาก Forgotten Island ลองค้นหาตัวตนของคุณดู`;
+ const text=I.t('shareText',$('result-title').textContent);
  if(navigator.share)navigator.share({title:'Forgotten Island',text,url:url.href}).catch(()=>{});
- else if(navigator.clipboard)navigator.clipboard.writeText(url.href).then(()=>toast('คัดลอกลิงก์ผลลัพธ์แล้ว'));
+ else if(navigator.clipboard)navigator.clipboard.writeText(url.href).then(()=>toast(I.t('copied')));
 }
 /* ---------- result card: one portrait image (1080x1920) with the full result text, for phones and desktops alike ---------- */
 function wrapText(ctx,text,maxW){
@@ -2613,12 +2617,114 @@ function loadImg(src){return new Promise(res=>{const im=new Image();im.onload=()
 /* ---------- result card: pre-made portrait images (1080x1920) in /result, one per ending ---------- */
 const RESULT_IMAGES={keeper:'result/result-1-keeper.png',truth:'result/result-2-truth.png',voyager:'result/result-3-voyager.png',shadow:'result/result-4-shadow.png',guardian:'result/result-5-guardian.png',wanderer:'result/result-6-wanderer.png',awakener:'result/result-7-awakener.png'};
 function downloadResult(){
- const id=state.ending,src=RESULT_IMAGES[id];
- if(!src){toast('ไม่พบภาพผลลัพธ์');return}
- const img=$('save-img');
- img.onerror=()=>{$('save-modal').classList.add('hidden');toast('โหลดภาพไม่สำเร็จ ลองใหม่อีกครั้ง')};
- img.src=src;
- const a=$('save-link');a.href=src;a.download='forgotten-island-'+id+'.png';
+ /* ready-made result card: Thai in result/, English in result/en/ (falls back to the Thai card if the English one is missing) */
+ const id=state.ending,thSrc=RESULT_IMAGES[id];
+ if(!thSrc){toast(I.t('noImage'));return}
+ const src=I.lang==='en'?thSrc.replace('result/','result/en/'):thSrc;
+ const img=$('save-img'),a=$('save-link');let fellBack=false;
+ const point=u=>{img.src=u;a.href=u;a.download='forgotten-island-'+id+(I.lang==='en'&&u===src?'-en':'')+'.png'};
+ img.onerror=()=>{if(src!==thSrc&&!fellBack){fellBack=true;point(thSrc);return}$('save-modal').classList.add('hidden');toast(I.t('imageFail'))};
+ point(src);
  $('save-modal').classList.remove('hidden');
 }
-window.addEventListener('DOMContentLoaded',setup);
+/* ---------- result text / journal (language aware) ---------- */
+function renderEndingText(e){const x=I.ending(e);$('result-title').textContent=x.name;$('result-thai').textContent=x.sub;$('result-description').textContent=x.desc;$('result-quote').textContent=`“${x.quote}”`}
+function renderJournal(){
+ $('journal-list').innerHTML=state.discovered.map((id,i)=>{
+  const sc=scenarios.find(q=>q.id===id);if(!sc)return '';
+  const L=state.choices[id],ix=L?L.charCodeAt(0)-65:0,ch=I.scenario(sc).choices[ix];
+  const m=(ch&&ch.memory)||state.memories[i]||'';
+  return `<p><b>MEMORY ${i+1}</b><br>${escapeText(m)}</p>`}).join('');
+}
+/* ---------- settings: language + music volume ---------- */
+function setBgmVolume(v){I.volume.set(v);document.querySelectorAll('.vol-range').forEach(r=>{r.value=Math.round(v*100)});if(audio&&VOLUME_OK&&!audioFade)audio.volume=v}
+window.onLangChange=()=>{
+ if(storyRun)showStoryCard(storyRun.idx,true,true);
+ if(state&&state.ending&&!$('result-screen').classList.contains('hidden')){const e=endings.find(x=>x.id===state.ending);if(e)renderEndingText(e)}
+ if(!$('journal-panel').classList.contains('hidden'))renderJournal();
+ if(activeScenario&&!$('dialog-overlay').classList.contains('hidden')){
+  const sc=I.scenario(activeScenario);$('dialog-title').textContent=sc.title;$('dialog-text').textContent=sc.text;
+  document.querySelectorAll('.npc-choice').forEach((b,i)=>{if(sc.choices[i])b.textContent=sc.choices[i].label})}
+};
+function setupSettings(){
+ document.querySelectorAll('.lang-switch button').forEach(b=>b.addEventListener('click',()=>I.setLang(b.dataset.lang)));
+ document.querySelectorAll('.vol-range').forEach(r=>{r.value=Math.round(I.volume.get()*100);r.addEventListener('input',()=>setBgmVolume(r.value/100))});
+ if(!VOLUME_OK)document.querySelectorAll('.vol').forEach(v=>v.classList.add('hidden'));   /* iOS cannot change media volume from a page */
+ $('story-next').onclick=storyNext;$('story-skip').onclick=endStory;
+ I.apply();
+}
+/* ---------- story pages: opening, chapter intros / outros, final transition ---------- */
+let storyRun=null,storyLayer=0;
+const ENDING_STEMS=['keeper','truth','voyager','shadow','guardian','wanderer','awakener'];
+function storyImage(def){
+ if(def.img!=='@ending')return def.img;
+ const e=endings.find(x=>x.id===state.ending)||endingFor(),ix=endings.indexOf(e)+1,p=matchMedia('(orientation: portrait)').matches;
+ return `ending/${ix}.${p?2:1}${ENDING_STEMS[ix-1]}.jpeg`;
+}
+function runStory(keys,then){
+ keys.forEach(k=>{if(!I.story(k))console.warn('missing story',k)});
+ keys=keys.filter(k=>I.story(k));
+ if(!keys.length){then&&then();return}
+ keys_reset();
+ storyRun={keys,then,idx:0,timers:[],shown:0,total:0};
+ mode='story';
+ const el=$('story-screen');el.classList.remove('hidden','show');
+ requestAnimationFrame(()=>requestAnimationFrame(()=>el.classList.add('show')));
+ showStoryCard(0,true);
+}
+function keys_reset(){keys={};move={x:0,z:0};drag=null}
+function showStoryCard(i,instant,keepShown){
+ const R=storyRun;if(!R)return;
+ R.timers.forEach(clearTimeout);R.timers=[];
+ if(i>=R.keys.length){endStory();return}
+ const key=R.keys[i],def=I.story(key),body=$('story-body'),prevShown=R.shown;
+ const fill=()=>{
+  if(!storyRun)return;
+  R.idx=i;
+  const img=storyImage(def),a=$('story-bg-a'),b=$('story-bg-b');
+  const nextEl=storyLayer?a:b,curEl=storyLayer?b:a;
+  const url=`url("${encodeURI(img)}")`;
+  if(nextEl.style.backgroundImage!==url||!nextEl.classList.contains('on')){
+   nextEl.style.backgroundImage=url;nextEl.classList.add('on');curEl.classList.remove('on');storyLayer=storyLayer?0:1}
+  if(def.music)setAudio(def.music);
+  $('story-kicker').textContent=I.pick(def.kicker);
+  const ti=$('story-title'),su=$('story-sub'),q=$('story-quote'),box=$('story-paras');
+  ti.textContent=def.title?I.pick(def.title):'';ti.classList.toggle('hidden',!def.title);
+  su.textContent=def.sub?I.pick(def.sub):'';su.classList.toggle('hidden',!def.sub);
+  box.innerHTML='';q.textContent='';q.classList.remove('on');
+  const paras=def.paras?I.pick(def.paras):[];
+  R.total=paras.length||1;R.shown=keepShown?Math.min(prevShown,R.total):0;
+  paras.forEach((tx,n)=>{const p=document.createElement('p');p.className='sp';p.textContent=tx;box.appendChild(p);if(n<R.shown)p.classList.add('on')});
+  if(def.quote){q.textContent=`“${I.pick(def.quote)}”`;if(keepShown&&R.shown>=1)q.classList.add('on')}
+  body.classList.add('in');
+  const last=i===R.keys.length-1;
+  const setBtn=()=>{$('story-next').textContent=R.shown>=R.total?(last&&key==='ch1'?I.t('begin'):I.t('go')):I.t('next')};
+  R.setBtn=setBtn;setBtn();
+  /* reveal one paragraph at a time; a quote-only card shows the line, then moves on by itself */
+  const reveal=()=>{
+   if(!storyRun||R.idx!==i)return;
+   if(def.quote&&!paras.length){q.classList.add('on');R.shown=1;setBtn();R.timers.push(setTimeout(()=>{if(storyRun===R&&R.idx===i)showStoryCard(i+1)},4600));return}
+   const ps=box.querySelectorAll('.sp');
+   if(R.shown<ps.length){ps[R.shown].classList.add('on');R.shown++;setBtn();if(R.shown<ps.length)R.timers.push(setTimeout(reveal,Math.min(4200,1700+ps[R.shown-1].textContent.length*26)))}
+  };
+  if(!keepShown||R.shown<R.total)R.timers.push(setTimeout(reveal,instant?900:600));
+ };
+ if(instant)fill();else{body.classList.remove('in');R.timers.push(setTimeout(fill,650))}
+}
+function storyNext(){
+ const R=storyRun;if(!R)return;
+ const def=I.story(R.keys[R.idx]);
+ if(R.shown<R.total&&!(def.quote&&!def.paras)){   /* first tap: show the rest of the text at once */
+  R.timers.forEach(clearTimeout);R.timers=[];
+  document.querySelectorAll('#story-paras .sp').forEach(p=>p.classList.add('on'));R.shown=R.total;R.setBtn&&R.setBtn();return}
+ showStoryCard(R.idx+1);
+}
+function endStory(){
+ const R=storyRun;if(!R)return;
+ storyRun=null;R.timers.forEach(clearTimeout);
+ try{R.then&&R.then()}catch(err){console.error(err)}
+ if(mode==='story')mode='playing';
+ const el=$('story-screen');el.classList.remove('show');
+ setTimeout(()=>{if(!storyRun){el.classList.add('hidden');$('story-body').classList.remove('in')}},900);
+}
+window.addEventListener('DOMContentLoaded',setup);window.addEventListener('DOMContentLoaded',setupSettings);
