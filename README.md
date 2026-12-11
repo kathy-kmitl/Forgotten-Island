@@ -1,6 +1,9 @@
-# Forgotten Island — Web Game
+# Forgotten Island - Web Game
 
 A responsive browser-first 3D mystery adventure built with HTML, CSS, JavaScript and Three.js.
+
+## Website
+https://kt-tech4.github.io/Forgotten-Island/
 
 ## Run locally
 Because the game loads assets and JavaScript modules through browser requests, serve this folder over HTTP:
