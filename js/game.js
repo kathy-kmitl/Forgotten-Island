@@ -2488,7 +2488,7 @@ function updatePlayer(dt){
  updateObjective();
  if(performance.now()-(state.lastSave||0)>6000){state.position={x:player.position.x,z:player.position.z};state.posChapter=state.chapter;save();state.lastSave=performance.now()}
 }
-const CHOICE_DELAY=850;let choiceReadyAt=0,choiceTimer=null,memTimer=null,memTimer2=null;
+const MEMORY_NOTE_MS=3400,CHOICE_DELAY=850;let choiceReadyAt=0,choiceTimer=null,memTimer=null,memTimer2=null;
 function openDialog(obj){
  const id=obj.userData.id,scenario=scenarios.find(s=>s.id===id);if(!scenario)return;
  if(state.choices[id])return;
@@ -2517,8 +2517,10 @@ function choose(choice,letter){
  interactables.forEach(o=>{if(o.userData.id===activeScenario.id)o.visible=false});
  showMemoryUpdate(I.scenario(activeScenario).choices[letter.charCodeAt(0)-65].memory);
  $('dialog-overlay').classList.add('hidden');activeScenario=null;mode='playing';save();
- if(count===3||count===7||count===10){let next=state.chapter+1;runStory(['end'+state.chapter,'ch'+next],()=>transitionChapter(next))}
- else if(count>=12){runStory(['end4','final','ending_open'],()=>finishGame())}
+ /* last memory of a chapter: let the "memory updated" note finish and fade out first, then the chapter story */
+ const afterNote=fn=>{mode='story-wait';if(character)character.animMode='idle';setTimeout(fn,MEMORY_NOTE_MS+850)};
+ if(count===3||count===7||count===10){let next=state.chapter+1,cur=state.chapter;afterNote(()=>runStory(['end'+cur,'ch'+next],()=>transitionChapter(next)))}
+ else if(count>=12){afterNote(()=>runStory(['end4','final','ending_open'],()=>finishGame()))}
 }
 /* "memory updated" note: shows what was written into the journal for ~3.4 s, then fades out */
 function showMemoryUpdate(text){
@@ -2526,7 +2528,7 @@ function showMemoryUpdate(text){
  clearTimeout(memTimer);clearTimeout(memTimer2);
  $('memory-text').textContent=text;el.classList.remove('hidden','out');
  void el.offsetWidth;el.classList.add('show');
- memTimer=setTimeout(()=>{el.classList.remove('show');el.classList.add('out');memTimer2=setTimeout(()=>el.classList.add('hidden'),800)},3400);
+ memTimer=setTimeout(()=>{el.classList.remove('show');el.classList.add('out');memTimer2=setTimeout(()=>el.classList.add('hidden'),800)},MEMORY_NOTE_MS);
 }
 function transitionChapter(next){
  state.chapter=next;
@@ -2749,7 +2751,7 @@ function showStoryCard(i,instant,keepShown){
   /* reveal one paragraph at a time; a quote-only card shows the line, then moves on by itself */
   const reveal=()=>{
    if(!storyRun||R.idx!==i)return;
-   if(def.quote&&!paras.length){q.classList.add('on');R.shown=1;setBtn();R.timers.push(setTimeout(()=>{if(storyRun===R&&R.idx===i)showStoryCard(i+1)},4600));return}
+   if(def.quote&&!paras.length){q.classList.add('on');R.shown=1;setBtn();return}   /* waits for the player to press the button */
    const ps=box.querySelectorAll('.sp');
    if(R.shown<ps.length){ps[R.shown].classList.add('on');R.shown++;setBtn();if(R.shown<ps.length)R.timers.push(setTimeout(reveal,Math.min(4200,1700+ps[R.shown-1].textContent.length*26)))}
   };
