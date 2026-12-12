@@ -1,49 +1,54 @@
 /* Forgotten Island — maps.js
- * Map1 (beach) / Map2 (forest) / Map3 (ruins) / Map4 (lighthouse): code taken unchanged from Map4.html
- * (which contains the exact builders of Map1-3) and wrapped so the game can load one map per chapter.
+ * Map1 (beach) / Map2 (forest) / Map3 (ruins) / Map4 (lighthouse): builders taken unchanged from Map.html
+ * and wrapped so the game can load one map per chapter (Chapter 1..4 = Map1..Map4).
  */
 function createIslandMaps() {
-  let scene = null, mapGroup = null, ROCK_OBSTACLES = [];
-    // ============================================================================
-    // 1. DUAL MAP DATA SPECIFICATION
-    // ============================================================================
+  let scene = null, mapGroup = null, ROCK_OBSTACLES = [], waterMesh = null, foamMesh = null, foamInnerMesh = null;
+  let lights = null, npc = null;
+    function seededRandom(seed) {
+      let s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+      return s - Math.floor(s);
+    }
+
+    // Winding centerline for Chapter 4 Cliff Lighthouse so the whole island chain curves naturally
+    function getLighthouseCenterX(z) {
+      return Math.sin(z * 0.044) * 6.2 + Math.cos(z * 0.023 + 0.6) * 2.8;
+    }
+
     const MAP_CONFIG_BEACH = {
       id: 'beach',
-      length: 190,       // ความยาวชายหาด (แกน Z)
-      width: 56,         // ความกว้างของฉาก (แกน X)
-      playerStart: { x: -1.5, z: -68 }, // จุดเริ่มต้นของผู้เล่น (หันหน้ามองไปทางปลายหาด +Z)
+      length: 190,
+      width: 56,
+      playerStart: { x: -1.5, z: -68 },
       palmClusters: [
-        // กลุ่มต้นปาล์มและโขดหินที่ 1 (ฝั่งต้นหาด)
-        { x: -11, z: -55, rocks: 4, palms: [ { dx: 0, dz: 0, h: 9.5, lean: 0.18 }, { dx: -2.5, dz: 3.5, h: 8.0, lean: -0.15 }, { dx: 1.8, dz: -3.2, h: 7.2, lean: 0.25 } ] },
-        // กลุ่มต้นปาล์มและโขดหินที่ 2 (ช่วงกลางหาด)
-        { x: -10, z: -8,  rocks: 5, palms: [ { dx: -1, dz: -2, h: 10.0, lean: 0.2 }, { dx: 1.5, dz: 2.2, h: 8.4, lean: 0.12 }, { dx: -2.8, dz: 4.0, h: 7.5, lean: -0.1 } ] },
-        // กลุ่มต้นปาล์มและโขดหินที่ 3 (ฝั่งใกล้โขดหินเรืองแสง)
-        { x: -11.5, z: 48, rocks: 6, palms: [ { dx: 0, dz: 0, h: 10.5, lean: 0.16 }, { dx: -2.5, dz: -3.5, h: 8.8, lean: -0.14 }, { dx: 1.5, dz: 3.8, h: 7.8, lean: 0.22 } ] }
+        { x: -10.5, z: -56, rocks: 4, palms: [ { dx: 0, dz: 0, h: 10.6, lean: 0.22 }, { dx: -2.6, dz: 3.6, h: 8.2, lean: -0.18 }, { dx: 2.0, dz: -3.2, h: 7.4, lean: 0.26 } ] },
+        { x: -9.8, z: -6,   rocks: 5, palms: [ { dx: -1.0, dz: -2.2, h: 11.4, lean: 0.21 }, { dx: 1.8, dz: 2.4, h: 8.8, lean: 0.14 }, { dx: -2.8, dz: 4.2, h: 7.6, lean: -0.14 } ] },
+        { x: -10.8, z: 48,  rocks: 5, palms: [ { dx: 0.2, dz: 0, h: 11.8, lean: 0.19 }, { dx: -2.5, dz: -3.6, h: 9.2, lean: -0.16 }, { dx: 1.6, dz: 3.8, h: 8.0, lean: 0.24 } ] }
       ],
       pois: [
         {
           id: 'bottle',
-          name: 'ขวดแก้วและม้วนจดหมาย (Message in a Bottle)',
-          x: 2.2,
-          z: -36,
+          name: 'ขวดแก้ว จุกไม้ก๊อก และจดหมายกระดาษ (Message in a Bottle)',
+          x: 1.8,
+          z: -24,
           radius: 6.5,
-          desc: 'ขวดแก้วใสเกยตื้นอยู่บนผืนทราย ข้างกันมีม้วนกระดาษผูกเชือกวางอยู่ตามภาพต้นฉบับ'
+          desc: 'ขวดแก้วใสพร้อมจุกไม้ก๊อกวางอยู่บนผืนทราย ข้างกันมีแผ่นจดหมายกระดาษเขียนด้วยลายมือหันรับสายตาผู้เล่นตามแบบในภาพ item 1-2'
         },
         {
           id: 'hologram',
-          name: 'ร่างเรืองแสงสีฟ้าข้างโขดหินริมน้ำ (Glowing Figure)',
-          x: 4.8,
-          z: 32,
-          radius: 8.5,
-          desc: 'โขดหินขนาดใหญ่ริมคลื่นซัด มีร่างมนุษย์โปร่งแสงสีฟ้าขาวเรืองแสงยืนอยู่ข้างโขดหิน'
+          name: 'ร่างเรืองแสงสีฟ้าข้างโขดหินริมน้ำ (Glowing Spirit NPC)',
+          x: 6.2,
+          z: 36,
+          radius: 9.5,
+          desc: 'โขดหินใหญ่ริมชายฝั่งน้ำตื้น มีร่างวิญญาณสีฟ้าขาวโปร่งแสงดวงตาเรืองแสงยืนหันหน้ามาทางผู้เล่นตามภาพ npc และ chapter 1'
         },
         {
           id: 'stranger',
-          name: 'ชายที่ยืนอยู่ปลายหาด (Distant Figure on the Spit)',
+          name: 'ชายเสื้อฮาวายลายดอกไม้ที่ปลายหาด (Hawaiian Shirt Man NPC)',
           x: -1.5,
           z: 74,
           radius: 7.5,
-          desc: 'ชายสวมเสื้อฮาวายลายดอกไม้กางเกงขายาวสีเข้ม ยืนทอดสายตามองออกไปยังท้องทะเลที่ปลายแหลมทราย'
+          desc: 'ชายสวมเสื้อฮาวายสีชมพูแดงลายดอกชบาสีเหลือง กางเกงยีนส์สีกรมท่า ยืนทอดสายตามองท้องทะเลที่ปลายแหลมทราย'
         }
       ]
     };
@@ -51,32 +56,40 @@ function createIslandMaps() {
     const MAP_CONFIG_FOREST = {
       id: 'forest',
       length: 190,
-      width: 56,
-      playerStart: { x: 0, z: -68 },
+      width: 76,
+      playerStart: { x: 0, z: -72 },
       pois: [
         {
+          id: 'bell_tree',
+          name: 'ระฆังทองเหลืองเก่าแขวนกิ่งไม้ (Aged Bronze Hanging Bell)',
+          x: -7.0,
+          z: -54,
+          radius: 7.0,
+          desc: 'ระฆังทองเหลืองขึ้นสนิมเขียวคล้องเชือกแขวนอยู่บนกิ่งไม้สีเข้มริมทางแยก ใกล้ตะเกียงไฟอุ่นตามภาพ chapter 2 และ item 1-2'
+        },
+        {
           id: 'dead_tree',
-          name: 'ต้นไม้แห้งและตุ๊กตาหมี (Dead Tree & Teddy Bear)',
-          x: -3.5,
-          z: -26,
-          radius: 6.5,
-          desc: 'ต้นไม้สีเหลืองทองแห้งเหี่ยวไร้ใบตามรูปภาพ ใต้โคนต้นมีตุ๊กตาหมีสีเทาซุกซ่อนเคียงข้างรากไม้'
+          name: 'ต้นไม้สีทองยักษ์และตุ๊กตาผ้าเย็บ (Golden Tree & Stitched Doll)',
+          x: -3.4,
+          z: -22,
+          radius: 7.8,
+          desc: 'ต้นไม้สีทองสูงใหญ่โดดเด่นกิ่งก้านโค้งแผ่กว้างเหนือต้นไม้รอบข้าง ใต้โคนรากมีตุ๊กตาผ้ากระสอบเย็บตากระดุมไม่เท่ากัน แขนซ้ายขาด และป้ายกระดาษติดหน้าอกตามภาพ item 1-2'
         },
         {
           id: 'cabin',
-          name: 'กระท่อมไม้ซุงและกุญแจทอง (Wooden Cabin & Golden Key)',
-          x: -11.0, // ขยับหลบเข้าข้างทางด้านซ้ายพ้นจากถนนหลัก
-          z: 8,
+          name: 'กระท่อมไม้ซุงและกุญแจทองเหลืองโบราณ (Cabin & Antique Brass Key)',
+          x: -9.8,
+          z: 14,
           radius: 8.5,
-          desc: 'กระท่อมไม้ซุงสมบูรณ์แบบสไตล์ยุโรปตั้งอยู่ริมทาง ด้านนอกปักตะเกียงเรืองแสงสีส้มสว่างไสว และมีกุญแจโบราณสีทองตกอยู่บนพื้นทรายดิน'
+          desc: 'กระท่อมไม้เก่าหลังคาไม้กระดานผุพังมีปล่องหินพร้อมควันลอยอ่อนๆ และตะเกียงส่องสว่าง ด้านหน้าทางเดินดินมีกุญแจทองเหลืองโบราณตกอยู่ตามภาพ chapter 2 และ item 1-2'
         },
         {
           id: 'ruin',
-          name: 'ซากบ้านโบราณและกระจกเงา (Ruined Stone House & Mirror)',
+          name: 'ซากบ้านหินพังทลายและกระจกตั้งพื้น (Ruined House & Standing Mirror)',
           x: 5.5,
-          z: 48,
+          z: 54,
           radius: 8.5,
-          desc: 'โครงสร้างบ้านหินโบราณพังทลายครึ่งซีก ด้านในมีกระจกเงาบานใหญ่ปูพรมด้วยผ้าห่มผืนหนาสีขาววางสอดคล้องกับภาพถ่าย'
+          desc: 'ซากบ้านกำแพงปูนหินพังทลายครึ่งหลัง พื้นกระดานไม้ ด้านในมีกระจกไม้ทรงโค้งตั้งพื้นคลุมผ้าด้านข้างและผืนผ้าวางกองบนพื้นตามภาพ chapter 2 และ item 1-2'
         }
       ]
     };
@@ -85,31 +98,31 @@ function createIslandMaps() {
       id: 'ruins',
       length: 190,
       width: 56,
-      playerStart: { x: 0, z: -68 },
+      playerStart: { x: 0, z: -74 },
       pois: [
         {
           id: 'radio',
-          name: 'โต๊ะวิทยุโบราณและซุ้มประตูโค้ง (Old Radio & Stone Arch)',
-          x: -4.0,
-          z: -68,
+          name: 'โต๊ะวิทยุเทปคาสเซ็ตต์และตลับเทป 2 ตลับ (Retro Boombox & Cassettes)',
+          x: -4.2,
+          z: -70,
           radius: 6.5,
-          desc: 'โต๊ะไม้โบราณที่มีเครื่องเล่นวิทยุเทปคาสเซ็ตต์เก่าตั้งอยู่ ข้างกันมีประตูโค้งศิลาตั้งตระหง่านอยู่ปากทางเข้าบันไดหิน'
+          desc: 'โต๊ะไม้เก่าตั้งเครื่องเล่นวิทยุเทปคาสเซ็ตต์สีครีมเทาพร้อมสายสะพาย ปุ่มอัดสีแดง และตลับเทปคาสเซ็ตต์ 2 ตลับหันหน้ามาทางผู้เล่นหน้าซุ้มประตูหินโค้งตามภาพ item 3-4'
         },
         {
           id: 'temple',
-          name: 'โถงวิหารศิลาและพรมลายเปอร์เซีย (Ruined Temple & Carpet)',
+          name: 'โถงวิหารศิลา พรมเปอร์เซียม้วนขอบ และประตูห้องใต้ดิน (Temple, Rug & Trapdoor)',
           x: 0,
-          z: -2,
-          radius: 8.5,
-          desc: 'ห้องวิหารอิฐศิลาโบราณพังย่อยยับ บนพื้นปูกระเบื้องหินประดับด้วยพรมเปอร์เซียลายคลาสสิกผืนใหญ่ที่ม้วนขอบพับอยู่ครึ่งหนึ่ง'
+          z: -4,
+          radius: 9.0,
+          desc: 'โถงวิหารหินผุพังปูพื้นแผ่นศิลา มีพรมลายเปอร์เซียสีแดงทองม้วนขอบไว้ด้านหนึ่ง เคียงข้างประตูไม้ห้องใต้ดินติดบานพับเหล็กและแม่กุญแจตามภาพ chapter 3 และ item 3-4'
         },
         {
           id: 'bridge_figure',
-          name: 'สะพานไม้มีหลังคาและเด็กหนุ่มที่ปลายแหลม (Covered Bridge & Boy)',
+          name: 'สะพานไม้หลังคาผุและเด็กชายเสื้อสเวตเตอร์ (Covered Bridge & Little Boy NPC)',
           x: 0,
           z: 74,
           radius: 8.5,
-          desc: 'ทางเดินสะพานไม้ครอบหลังคาเกล็ดไม้ที่ผุพังทรุดโทรมเป็นแนวยาว ที่ปลายทางเดินสุดขอบแท่นหินมีเด็กหนุ่มสวมเสื้อดำยืนทอดสายตามองป่าทะมึนสีน้ำเงินเข้มยามค่ำคืน'
+          desc: 'สะพานไม้ยาวโครงหลังคาไม้แผ่นผุพังยกสูงโปร่งทอดยาวสู่บันไดหินปลายสุด ซึ่งมีเด็กชายสวมเสื้อสเวตเตอร์สีฟ้าหม่นยืนอยู่กลางสายหมอกตามภาพ chapter 3 และ npc'
         }
       ]
     };
@@ -117,347 +130,820 @@ function createIslandMaps() {
     const MAP_CONFIG_LIGHTHOUSE = {
       id: 'lighthouse',
       length: 190,
-      width: 56,
-      playerStart: { x: -2.0, z: -72 },
+      width: 68,
+      playerStart: { x: getLighthouseCenterX(-74) - 1.2, z: -74 },
       pois: [
         {
           id: 'stone_bridge',
-          name: 'สะพานหินโค้งข้ามเหว (Stone Arch Bridge)',
-          x: 0,
+          name: 'สะพานหินโค้งข้ามหุบผา (Stone Arch Bridge)',
+          x: getLighthouseCenterX(-30),
           z: -30,
           radius: 7.5,
-          desc: 'สะพานหินโค้งสถาปัตยกรรมคลาสสิก ทอดข้ามหุบเหวเชื่อมต่อหน้าผาสองฝั่งอย่างมั่นคงพ้นจากโขดหิน'
+          desc: 'สะพานหินโค้งปูแผ่นหินเชื่อมต่อหน้าผาสีม่วงครามสองฝั่ง เหนือทะเลคลื่นซัดและหมอกยามค่ำคืนตามภาพ chapter 4'
         },
         {
           id: 'lighthouse',
-          name: 'ประภาคารริมหน้าผาตระหง่านฟ้า (Cliff Lighthouse)',
-          x: -1.0,
-          z: 42,
-          radius: 8.5,
-          desc: 'ประภาคารหินสไตล์ยุโรปสูงเด่นบนยอดผาสูง ปล่อยลำแสงสีเหลืองทองส่องสว่างนำทางออกไปสู่ความมืดมิดยามค่ำคืน'
+          name: 'ประภาคารริมผาและชายเสื้อฮาวาย (Cliff Lighthouse & Hawaiian Man NPC)',
+          x: getLighthouseCenterX(44) - 1.0,
+          z: 44,
+          radius: 9.5,
+          desc: 'ประภาคารหินสูงตระหง่านสาดลำแสงสีทองลงสู่ปลายผา หน้าประตูประภาคารมีชายเสื้อฮาวายลายดอกไม้ยืนรออยู่ตามภาพ chapter 4 และ npc'
         },
         {
           id: 'treasure',
-          name: 'หีบขุมทรัพย์โจรสลัด (Pirate Treasure Chest)',
-          x: -0.5,
+          name: 'หีบไม้เปิดฝา กรอบรูปเงา จดหมายผนึกครั่ง และกุญแจ (Chest, Photo, Letter & Key)',
+          x: getLighthouseCenterX(75),
           z: 75,
-          radius: 6.5,
-          desc: 'หีบสมบัติไม้โบราณขนาดใหญ่วางอยู่ตรงปลายสุดขอบผา โดยเปิดอ้าออกและส่องประกายขุมทรัพย์ใต้แสงประภาคารเรืองรอง'
+          radius: 7.5,
+          desc: 'หีบไม้หุ้มขอบเหล็กเปิดฝาไว้ใต้แสงประภาคาร ภายในและข้างหีบมีกรอบรูปเงาคนสองคน ซองจดหมายผนึกครั่งแดง และกุญแจโบราณครบชุดตามภาพ item 3-4'
         }
       ]
     };
 
-    let activeMapId = 'beach'; // 'beach' | 'forest' | 'ruins' | 'lighthouse'
+    let activeMapId = 'beach';
     let MAP_CONFIG = MAP_CONFIG_BEACH;
-    let lanternHead; // สปอตไลท์หัวประภาคารหมุนได้
+    let lanternHead = null;
+    let animatedMist = [];
+    let animatedSmoke = [];
+    let animatedWaves = [];
+    let animatedSpirit = null;
+    let animatedBell = null;
 
     // ============================================================================
-    // 2. PROCEDURAL LANDSCAPE MATHEMATICS
+    // 2. HIGH-DETAIL PROCEDURAL CANVAS TEXTURES & BUMP MAPS
     // ============================================================================
-    
-    // MAP 1 (Beach) Shoreline Functions
+    const TEX_CACHE = {};
+
+    function getGroundDetailTexture(type) {
+      const key = 'ground_' + type;
+      if (TEX_CACHE[key]) return TEX_CACHE[key];
+
+      const size = 512;
+      const c = document.createElement('canvas');
+      c.width = size; c.height = size;
+      const ctx = c.getContext('2d');
+
+      const bc = document.createElement('canvas');
+      bc.width = size; bc.height = size;
+      const bctx = bc.getContext('2d');
+
+      // Base neutral tint (multiplies with vertexColors cleanly!)
+      ctx.fillStyle = '#e8e8e8';
+      ctx.fillRect(0, 0, size, size);
+      bctx.fillStyle = '#808080';
+      bctx.fillRect(0, 0, size, size);
+
+      if (type === 'beach') {
+        // Wind-rippled sand lines + fine grains + tiny shell/pebble speckles
+        for (let y = 0; y < size; y += 16) {
+          ctx.strokeStyle = 'rgba(180, 150, 105, 0.20)';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          for (let x = 0; x <= size; x += 32) {
+            const yy = y + Math.sin((x / size) * Math.PI * 4 + y * 0.1) * 4;
+            if (x === 0) ctx.moveTo(x, yy); else ctx.lineTo(x, yy);
+          }
+          ctx.stroke();
+
+          bctx.strokeStyle = 'rgba(210, 210, 210, 0.35)';
+          bctx.lineWidth = 5;
+          bctx.beginPath();
+          for (let x = 0; x <= size; x += 32) {
+            const yy = y + Math.sin((x / size) * Math.PI * 4 + y * 0.1) * 4;
+            if (x === 0) bctx.moveTo(x, yy); else bctx.lineTo(x, yy);
+          }
+          bctx.stroke();
+        }
+        for (let i = 0; i < 3200; i++) {
+          const x = seededRandom(i * 1.13) * size;
+          const y = seededRandom(i * 2.37) * size;
+          const r = 0.8 + seededRandom(i * 3.1) * 1.8;
+          const light = seededRandom(i * 5.7) > 0.5;
+          ctx.fillStyle = light ? 'rgba(255, 250, 235, 0.28)' : 'rgba(150, 125, 85, 0.24)';
+          ctx.fillRect(x, y, r, r);
+          bctx.fillStyle = light ? 'rgba(220,220,220,0.3)' : 'rgba(60,60,60,0.3)';
+          bctx.fillRect(x, y, r, r);
+        }
+      } else if (type === 'forest') {
+        // Rich organic soil grain, dirt clods, moss speckles & crisp fallen autumn leaves
+        for (let i = 0; i < 2400; i++) {
+          const x = seededRandom(i * 1.7) * size;
+          const y = seededRandom(i * 2.9) * size;
+          const r = 1.5 + seededRandom(i * 4.3) * 4.5;
+          const shade = seededRandom(i * 6.1);
+          ctx.fillStyle = shade > 0.6 ? 'rgba(255,235,210,0.12)' : (shade > 0.3 ? 'rgba(55,35,20,0.22)' : 'rgba(90,60,35,0.16)');
+          ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+          bctx.fillStyle = shade > 0.5 ? 'rgba(195,195,195,0.28)' : 'rgba(70,70,70,0.28)';
+          bctx.beginPath(); bctx.arc(x, y, r, 0, Math.PI * 2); bctx.fill();
+        }
+        // Subtle scattered leaf specks & pebble grit
+        const leafCols = ['rgba(180,45,35,0.28)', 'rgba(220,150,40,0.26)', 'rgba(120,65,30,0.24)'];
+        for (let i = 0; i < 420; i++) {
+          const x = seededRandom(i * 7.3) * size;
+          const y = seededRandom(i * 9.1) * size;
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(seededRandom(i * 3.3) * Math.PI * 2);
+          ctx.fillStyle = leafCols[i % leafCols.length];
+          ctx.beginPath(); ctx.ellipse(0, 0, 5, 2.5, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+      } else if (type === 'ruins') {
+        // Weathered dark slate-earth, frost grit, cracked stones & pebbles
+        for (let i = 0; i < 2600; i++) {
+          const x = seededRandom(i * 1.9) * size;
+          const y = seededRandom(i * 3.1) * size;
+          const r = 1.2 + seededRandom(i * 5.2) * 3.8;
+          const bright = seededRandom(i * 7.7) > 0.55;
+          ctx.fillStyle = bright ? 'rgba(210, 228, 245, 0.16)' : 'rgba(20, 32, 48, 0.24)';
+          ctx.fillRect(x, y, r, r);
+          bctx.fillStyle = bright ? 'rgba(215,215,215,0.32)' : 'rgba(55,55,55,0.32)';
+          bctx.fillRect(x, y, r, r);
+        }
+        // Subtle rocky cracks
+        ctx.strokeStyle = 'rgba(25, 38, 55, 0.22)';
+        ctx.lineWidth = 1.5;
+        for (let cIdx = 0; cIdx < 35; cIdx++) {
+          const sx = seededRandom(cIdx * 11) * size;
+          const sy = seededRandom(cIdx * 17) * size;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + (seededRandom(cIdx * 3) - 0.5) * 45, sy + (seededRandom(cIdx * 5) - 0.5) * 45);
+          ctx.stroke();
+        }
+      } else {
+        // Chapter 4 Twilight Violet-Slate Rock & Lichen Grit
+        for (let i = 0; i < 2800; i++) {
+          const x = seededRandom(i * 2.1) * size;
+          const y = seededRandom(i * 4.7) * size;
+          const r = 1.5 + seededRandom(i * 6.3) * 4.2;
+          const bright = seededRandom(i * 8.1) > 0.52;
+          ctx.fillStyle = bright ? 'rgba(215, 195, 245, 0.16)' : 'rgba(30, 18, 48, 0.26)';
+          ctx.fillRect(x, y, r, r);
+          bctx.fillStyle = bright ? 'rgba(220,220,220,0.36)' : 'rgba(45,45,45,0.36)';
+          bctx.fillRect(x, y, r, r);
+        }
+        // Angular rock striations
+        for (let s = 0; s < 50; s++) {
+          const sx = seededRandom(s * 13) * size;
+          const sy = seededRandom(s * 19) * size;
+          ctx.strokeStyle = 'rgba(35, 22, 55, 0.22)';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + 28, sy + 14);
+          ctx.stroke();
+          bctx.strokeStyle = 'rgba(40,40,40,0.4)';
+          bctx.lineWidth = 2.5;
+          bctx.beginPath();
+          bctx.moveTo(sx, sy);
+          bctx.lineTo(sx + 28, sy + 14);
+          bctx.stroke();
+        }
+      }
+
+      const map = new THREE.CanvasTexture(c);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(10, 32);
+
+      const bump = new THREE.CanvasTexture(bc);
+      bump.wrapS = bump.wrapT = THREE.RepeatWrapping;
+      bump.repeat.set(10, 32);
+
+      const res = { map, bump };
+      TEX_CACHE[key] = res;
+      return res;
+    }
+
+    function getFlagstoneTexture() {
+      if (TEX_CACHE.flagstone) return TEX_CACHE.flagstone;
+      const c = document.createElement('canvas');
+      c.width = 512; c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#334152';
+      ctx.fillRect(0, 0, 512, 512);
+
+      const rows = 8;
+      const rh = 512 / rows;
+      for (let r = 0; r < rows; r++) {
+        let x = (r % 2) * -32;
+        while (x < 512) {
+          const w = 54 + Math.floor(seededRandom(r * 31 + x) * 44);
+          const shade = Math.floor(115 + seededRandom(r * 17 + x * 3) * 35);
+          ctx.fillStyle = `rgb(${shade - 6}, ${shade + 4}, ${shade + 16})`;
+          ctx.fillRect(x + 3, r * rh + 3, w - 6, rh - 6);
+          // Subtle bevel highlight
+          ctx.fillStyle = 'rgba(255,255,255,0.10)';
+          ctx.fillRect(x + 3, r * rh + 3, w - 6, 4);
+          ctx.fillStyle = 'rgba(0,0,0,0.16)';
+          ctx.fillRect(x + 3, (r + 1) * rh - 7, w - 6, 4);
+          x += w;
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      TEX_CACHE.flagstone = tex;
+      return tex;
+    }
+
+    function getHawaiianTexture() {
+      if (TEX_CACHE.hawaiian) return TEX_CACHE.hawaiian;
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e85368';
+      ctx.fillRect(0, 0, 256, 256);
+
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      for (let y = 0; y < 256; y += 4) ctx.fillRect(0, y, 256, 1);
+
+      const leaves = [[38, 52, 0.5], [170, 44, -0.4], [95, 165, 0.8], [210, 195, -0.7], [42, 220, 0.3]];
+      leaves.forEach(([lx, ly, rot]) => {
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(rot);
+        ctx.fillStyle = '#f5c45e';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 26, 8, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#d98a36';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(-24, 0); ctx.lineTo(24, 0);
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      const flowers = [[115, 58, 17], [48, 132, 15], [198, 122, 18], [138, 220, 16], [28, 22, 12]];
+      flowers.forEach(([fx, fy, r]) => {
+        ctx.save();
+        ctx.translate(fx, fy);
+        ctx.fillStyle = '#fde068';
+        for (let p = 0; p < 5; p++) {
+          const a = (p / 5) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.ellipse(Math.cos(a) * r * 0.65, Math.sin(a) * r * 0.65, r * 0.52, r * 0.38, a, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = '#d94848';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      TEX_CACHE.hawaiian = tex;
+      return tex;
+    }
+
+    function getWoodPlankTexture(baseHex = '#7a5234', darkHex = '#4e311d') {
+      const key = 'wood_' + baseHex + '_' + darkHex;
+      if (TEX_CACHE[key]) return TEX_CACHE[key];
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      const planks = 6;
+      const ph = 256 / planks;
+      for (let i = 0; i < planks; i++) {
+        const y = i * ph;
+        ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.04)' : 'rgba(0,0,0,0.06)';
+        ctx.fillRect(0, y, 256, ph);
+        ctx.strokeStyle = 'rgba(0,0,0,0.12)';
+        ctx.lineWidth = 1.5;
+        for (let g = 0; g < 5; g++) {
+          ctx.beginPath();
+          ctx.moveTo(0, y + 6 + g * (ph / 5.5));
+          ctx.bezierCurveTo(80, y + 3 + g * 7, 170, y + 10 + g * 6, 256, y + 6 + g * (ph / 5.5));
+          ctx.stroke();
+        }
+        ctx.fillStyle = darkHex;
+        ctx.fillRect(0, y, 256, 3);
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      TEX_CACHE[key] = tex;
+      return tex;
+    }
+
+    function getStoneBrickTexture(baseHex = '#6d7b8d', mortarHex = '#3a4654') {
+      const key = 'stone_' + baseHex + '_' + mortarHex;
+      if (TEX_CACHE[key]) return TEX_CACHE[key];
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = mortarHex;
+      ctx.fillRect(0, 0, 256, 256);
+
+      const rows = 8;
+      const rh = 256 / rows;
+      for (let r = 0; r < rows; r++) {
+        const offset = (r % 2) * 32;
+        for (let col = -1; col < 5; col++) {
+          const x = col * 64 + offset;
+          const y = r * rh;
+          const shade = (seededRandom(r * 13 + col * 7) - 0.5) * 26;
+          ctx.fillStyle = baseHex;
+          ctx.fillRect(x + 2, y + 2, 60, rh - 4);
+          ctx.fillStyle = shade > 0 ? `rgba(255,255,255,${shade / 200})` : `rgba(0,0,0,${-shade / 180})`;
+          ctx.fillRect(x + 2, y + 2, 60, rh - 4);
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      TEX_CACHE[key] = tex;
+      return tex;
+    }
+
+    function getPersianRugTexture() {
+      if (TEX_CACHE.rug) return TEX_CACHE.rug;
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 512;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#6f2228';
+      ctx.fillRect(0, 0, 256, 512);
+      ctx.strokeStyle = '#d8b27c';
+      ctx.lineWidth = 14;
+      ctx.strokeRect(14, 14, 228, 484);
+      ctx.strokeStyle = '#333647';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(28, 28, 200, 456);
+
+      ctx.fillStyle = '#e5c896';
+      for (let y = 40; y <= 472; y += 24) {
+        ctx.fillRect(11, y - 3, 6, 6);
+        ctx.fillRect(239, y - 3, 6, 6);
+      }
+      for (let x = 40; x <= 216; x += 24) {
+        ctx.fillRect(x - 3, 11, 6, 6);
+        ctx.fillRect(x - 3, 495, 6, 6);
+      }
+
+      ctx.fillStyle = '#842b31';
+      ctx.fillRect(42, 42, 172, 428);
+
+      ctx.save();
+      ctx.translate(128, 256);
+      ctx.fillStyle = '#d8b27c';
+      ctx.beginPath();
+      ctx.moveTo(0, -105); ctx.lineTo(64, 0); ctx.lineTo(0, 105); ctx.lineTo(-64, 0); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#393242';
+      ctx.beginPath();
+      ctx.moveTo(0, -78); ctx.lineTo(46, 0); ctx.lineTo(0, 78); ctx.lineTo(-46, 0); ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e8c98e';
+      ctx.beginPath();
+      ctx.moveTo(0, -34); ctx.lineTo(22, 0); ctx.lineTo(0, 34); ctx.lineTo(-22, 0); ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      [105, 407].forEach((cy) => {
+        ctx.fillStyle = '#d8b27c';
+        ctx.beginPath();
+        ctx.moveTo(128, cy - 26); ctx.lineTo(154, cy); ctx.lineTo(128, cy + 26); ctx.lineTo(102, cy); ctx.closePath();
+        ctx.fill();
+      });
+
+      const tex = new THREE.CanvasTexture(c);
+      TEX_CACHE.rug = tex;
+      return tex;
+    }
+
+    function getParchmentTexture() {
+      if (TEX_CACHE.parchment) return TEX_CACHE.parchment;
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ebd7b2';
+      ctx.fillRect(0, 0, 128, 160);
+      ctx.strokeStyle = '#b99c72';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(2, 2, 124, 156);
+      ctx.strokeStyle = '#5a432c';
+      ctx.lineWidth = 2;
+      for (let y = 26; y < 140; y += 14) {
+        ctx.beginPath();
+        ctx.moveTo(18, y);
+        ctx.lineTo(95 + (y % 20), y + ((y % 3) - 1) * 2);
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      TEX_CACHE.parchment = tex;
+      return tex;
+    }
+
+    function getSilhouettePhotoTexture() {
+      if (TEX_CACHE.photo) return TEX_CACHE.photo;
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 160;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#e5d8c3';
+      ctx.fillRect(0, 0, 128, 160);
+      ctx.fillStyle = '#c8b89f';
+      ctx.fillRect(10, 10, 108, 140);
+
+      ctx.fillStyle = '#8b7b67';
+      ctx.beginPath(); ctx.arc(46, 56, 13, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(46, 112, 20, 42, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(82, 76, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(82, 124, 16, 32, 0, 0, Math.PI * 2); ctx.fill();
+
+      const tex = new THREE.CanvasTexture(c);
+      TEX_CACHE.photo = tex;
+      return tex;
+    }
+
+    function getMistTexture() {
+      if (TEX_CACHE.mist) return TEX_CACHE.mist;
+      const c = document.createElement('canvas');
+      c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 124);
+      grad.addColorStop(0, 'rgba(220, 232, 245, 0.44)');
+      grad.addColorStop(0.55, 'rgba(200, 218, 235, 0.18)');
+      grad.addColorStop(1, 'rgba(200, 218, 235, 0.0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 256);
+      const tex = new THREE.CanvasTexture(c);
+      TEX_CACHE.mist = tex;
+      return tex;
+    }
+
+    // ============================================================================
+    // 3. PROCEDURAL LANDSCAPE MATHEMATICS (Sculpted Dunes, Cliffs & Paths)
+    // ============================================================================
     function getShorelineX(z) {
-      let x = 7.5
-        + Math.sin(z * 0.065) * 2.6
-        + Math.cos(z * 0.11) * 1.4
-        - (z > 22 && z < 42 ? Math.exp(-Math.pow((z - 32) / 9, 2)) * 3.2 : 0);
-      
+      let x = 7.8
+        + Math.sin(z * 0.068) * 2.6
+        + Math.cos(z * 0.115) * 1.4
+        - (z > 24 && z < 48 ? Math.exp(-Math.pow((z - 36) / 10.0, 2)) * 2.2 : 0);
+
       const absZ = Math.abs(z);
-      const taperStart = 55.0;
-      const maxZ = 95.0;
-      if (absZ > taperStart) {
-        const factor = (absZ - taperStart) / (maxZ - taperStart);
-        const scale = Math.cos(factor * Math.PI / 2);
-        const centerX = -6.0;
-        x = centerX + (x - centerX) * scale;
+      if (absZ > 64.0) {
+        const factor = Math.min(1, (absZ - 64.0) / 34.0);
+        const scale = Math.cos(factor * Math.PI * 0.46);
+        x = -5.5 + (x - (-5.5)) * scale;
       }
       return x;
     }
 
     function getLeftShorelineX(z) {
       let x = -22.0 + Math.sin(z * 0.08) * 1.5;
-      
       const absZ = Math.abs(z);
-      const taperStart = 55.0;
-      const maxZ = 95.0;
-      if (absZ > taperStart) {
-        const factor = (absZ - taperStart) / (maxZ - taperStart);
-        const scale = Math.cos(factor * Math.PI / 2);
-        const centerX = -6.0;
-        x = centerX + (x - centerX) * scale;
+      if (absZ > 64.0) {
+        const factor = Math.min(1, (absZ - 64.0) / 34.0);
+        const scale = Math.cos(factor * Math.PI * 0.46);
+        x = -5.5 + (x - (-5.5)) * scale;
       }
       return x;
     }
 
     function getTerrainHeight(x, z) {
-      const centerX = -6.0;
-      let ridgeHeight = 4.2;
-      ridgeHeight += Math.sin(z * 0.07) * 1.2 + Math.cos(z * 0.12) * 0.6;
-      
+      const centerX = -6.5;
+      let ridgeHeight = 4.4
+        + Math.sin(z * 0.075) * 1.45
+        + Math.cos(z * 0.13) * 0.85
+        + Math.sin(z * 0.21 + x * 0.15) * 0.35;
+
       let distFactor = 1.0;
       if (x > centerX) {
         const shoreX = getShorelineX(z);
-        const widthRight = shoreX - centerX;
-        const t = (x - centerX) / widthRight;
-        if (t >= 1.0) {
-          return Math.max(-2.6, -(x - shoreX) * 0.35);
-        }
+        const t = (x - centerX) / Math.max(0.1, shoreX - centerX);
+        if (t >= 1.0) return Math.max(-2.6, -(x - shoreX) * 0.35);
         distFactor = 1.0 - t;
       } else {
         const leftShoreX = getLeftShorelineX(z);
-        const widthLeft = centerX - leftShoreX;
-        const t = (centerX - x) / widthLeft;
-        if (t >= 1.0) {
-          return Math.max(-2.6, -(leftShoreX - x) * 0.35);
-        }
+        const t = (centerX - x) / Math.max(0.1, centerX - leftShoreX);
+        if (t >= 1.0) return Math.max(-2.6, -(leftShoreX - x) * 0.35);
         distFactor = 1.0 - t;
       }
-      
-      const edgeFalloffStart = 68.0;
-      const maxZ = 95.0;
+
       const absZ = Math.abs(z);
-      if (absZ > edgeFalloffStart) {
-        const zFactor = 1.0 - (absZ - edgeFalloffStart) / (maxZ - edgeFalloffStart);
-        distFactor *= Math.max(0.0, zFactor);
+      if (absZ > 72.0) {
+        distFactor *= Math.max(0.0, 1.0 - (absZ - 72.0) / 26.0);
       }
-      
-      let h = ridgeHeight * Math.pow(distFactor, 1.3);
-      if (h > 0.1) {
-        h += Math.sin(x * 0.3 + z * 0.4) * 0.25;
+
+      let h = ridgeHeight * Math.pow(distFactor, 1.32);
+      if (h > 0.12) {
+        h += Math.sin(x * 0.32 + z * 0.28) * 0.32 + Math.cos(x * 0.7 - z * 0.6) * 0.08;
       }
-      return Math.max(0.05, h);
+      return Math.max(0.06, h);
     }
 
-    // MAP 2 (Forest Cabin) Path & Terrain Height Functions
     function getPathX(z) {
-      return Math.sin(z * 0.08) * 3.5 + Math.cos(z * 0.04) * 1.5;
+      return Math.sin(z * 0.075) * 3.8 + Math.cos(z * 0.042) * 1.6;
     }
 
     function getForestLeftShoreX(z) {
-      return getPathX(z) - 15.0;
+      if (z >= -61 && z <= -51) return -30.0;
+      return getPathX(z) - 16.5;
     }
-
     function getForestRightShoreX(z) {
-      return getPathX(z) + 15.0;
+      if (z >= -61 && z <= -51) return 30.0;
+      return getPathX(z) + 16.5;
     }
 
     function getRawForestHeight(x, z) {
       const pathX = getPathX(z);
-      let dist = Math.abs(x - pathX);
-      
-      // ทำทางเดินส่วนแยกซ้ายขวาช่วง Z < -35 ให้แบนราบระดับเดียวกันกับทางเดินดั้งเดิม และกำจัดเนินดินลาดชันขวากซ้ายขวาออกให้หมด
-      if (z < -35) {
-        return 0.15; // คืนค่าระนาบแบนราบสมบูรณ์แบบเพื่อเอาเนินดินสูงชันซ้ายขวาออกไป
+      const dist = Math.abs(x - pathX);
+      if (z < -36) return 0.18 + Math.sin(x * 0.3 + z * 0.25) * 0.07;
+      let h = 0.18;
+      if (dist > 4.2) {
+        h += (dist - 4.2) * 0.24 + Math.sin(x * 0.42 + z * 0.32) * 0.44 + Math.cos(x * 0.8 + z * 0.7) * 0.10;
+      } else {
+        h += Math.sin(x * 0.6 + z * 0.5) * 0.05;
       }
-      
-      let h = 0.15;
-      if (dist > 4.5) {
-        h += (dist - 4.5) * 0.28 + Math.sin(x * 0.45 + z * 0.3) * 0.45;
-      }
-      
-      // Gentle slope down near outer boundaries
       const absZ = Math.abs(z);
-      if (absZ > 62.0) {
-        h *= Math.max(0.0, (95.0 - absZ) / 33.0);
-      }
-      return Math.max(0.05, h);
+      if (absZ > 76.0) h *= Math.max(0.15, (98.0 - absZ) / 22.0);
+      return Math.max(0.08, h);
     }
 
     function getForestTerrainHeight(x, z) {
-      // ทำการปรับระดับพื้นใต้กระท่อมไม้ซุง (X: -14.5 ถึง -7.5, Z: 5.0 ถึง 11.0) ให้แบนราบเพื่อไม่ให้บ้านลอย
-      if (x >= -14.5 && x <= -7.5 && z >= 5.0 && z <= 11.0) {
-        return getRawForestHeight(-11.0, 8.0);
-      }
+      if (x >= -14.2 && x <= -5.8 && z >= 9.5 && z <= 18.5) return getRawForestHeight(-9.8, 14.0);
+      if (x >= 1.5 && x <= 9.8 && z >= 49.5 && z <= 58.5) return getRawForestHeight(5.5, 54.0);
       return getRawForestHeight(x, z);
     }
 
-    // ฟังก์ชันคำนวณความสูงของเทือกเขาสูงชันล้อมรอบพื้นที่เล่นป่าสน (Endless Mountain Range)
-    function getForestMountainHeight(x, z) {
+    function getDistantMountainHeight(x, z, safeX, safeZ) {
       const absX = Math.abs(x);
       const absZ = Math.abs(z);
-      
-      // หากอยู่ในขอบเขตถนนป่าสนหลัก ให้ส่งคืนความสูงพิกัดป่าสนธรรมดา
-      if (absX <= 24 && absZ <= 90) {
-        return getForestTerrainHeight(x, z);
-      }
-      
-      // คำนวณระยะห่างจากขอบชายป่าสนที่เดินได้
-      const distBorderX = Math.max(0, absX - 22);
-      const distBorderZ = Math.max(0, absZ - 85);
-      const dist = Math.hypot(distBorderX, distBorderZ);
-      
-      const baseHeight = getForestTerrainHeight(Math.max(-22, Math.min(22, x)), Math.max(-85, Math.min(85, z)));
-      
-      // เทือกเขา Low-Poly สูงชันสลับซับซ้อนในระยะไกล
-      let mountainHeight = 12.0 
-        + Math.sin(x * 0.015) * Math.cos(z * 0.015) * 38.0 
-        + Math.sin(x * 0.04 + z * 0.03) * 14.0
-        + Math.cos(x * 0.1) * 2.5;
-      
-      mountainHeight = Math.max(1.5, mountainHeight + dist * 0.18);
-      
-      // ทำการเกลี่ยค่าความสูง (Linear Interpolation) เพื่อเชื่อมทางเดินราบกับหุบเขาสูงให้ไร้รอยต่อ
-      const blendFactor = Math.min(1.0, dist / 28.0);
-      return baseHeight * (1.0 - blendFactor) + mountainHeight * blendFactor;
+      if (absX <= safeX && absZ <= safeZ) return -4.5;
+      const dist = Math.hypot(Math.max(0, absX - safeX), Math.max(0, absZ - safeZ));
+      const ramp = Math.min(1.0, dist / 90.0);
+      let mh = 14.0 + Math.sin(x * 0.015) * Math.cos(z * 0.015) * 38.0 + Math.sin(x * 0.04 + z * 0.03) * 14.0;
+      return -4.5 + Math.max(4.0, mh + dist * 0.14) * ramp * ramp;
     }
 
-    // ฟังก์ชันคำนวณความสูงของพื้นที่เล่นแนวระนาบสำหรับวิหารหิมะ (Map 3 Ruins)
     function getRuinsTerrainHeight(x, z) {
       const absX = Math.abs(x);
-      
-      // 1. แนวทางเดินบันไดหินยกสูงและบันได (Z: -80 ถึง -25)
-      if (absX <= 4.2 && z >= -80 && z <= -25) {
-        // ค่อยๆ ไล่บันไดขึ้นทีละสเต็ป
-        if (z < -70) return 0.2;
-        if (z < -50) return 0.5;
-        if (z < -35) return 0.8;
-        return 1.1; // ทางเดินก่อนเข้าวิหาร
+      if (absX <= 6.4 && z >= -82 && z < -62) return 1.25;
+      if (absX <= 4.4 && z >= -62 && z < -55) {
+        const t = (z - (-62)) / 7.0;
+        return 1.25 - t * 0.55;
       }
-      
-      // 2. โถงวิหารศิลาส่วนกลางขยายกว้าง (Z: -25 ถึง 15)
-      if (absX <= 8.5 && z >= -25 && z <= 15) {
-        return 1.4; // ยกพื้นขึ้นเป็นแท่นวิหารร้าง
+      if (absX <= 4.4 && z >= -55 && z < -28) return 0.70;
+      if (absX <= 4.4 && z >= -28 && z < -21) {
+        const t = (z - (-28)) / 7.0;
+        return 0.70 + t * 0.75;
       }
-      
-      // 3. สะพานไม้มีหลังคาคร่อมแนวยาว (Z: 15 ถึง 65)
-      if (absX <= 3.6 && z >= 15 && z <= 65) {
-        return 1.4; // เสมอกับความสูงวิหาร
+      if (absX <= 8.8 && z >= -21 && z <= 13) return 1.45;
+      if (absX <= 3.8 && z > 13 && z <= 66) return 1.45;
+      if (absX <= 5.2 && z > 66 && z <= 82) {
+        if (z > 76) return 0.85;
+        return 1.45;
       }
-      
-      // 4. แท่นหินและบันไดส่วนปลาย (Z: 65 ถึง 82)
-      if (absX <= 4.2 && z >= 65 && z <= 82) {
-        if (z > 75) return 1.1;
-        return 1.4;
-      }
-      
-      // พื้นหิมะขรุขระรอบข้างนอกเส้นทางหลัก
-      let h = 0.1;
-      h += Math.sin(x * 0.25) * Math.cos(z * 0.25) * 0.35;
-      
-      const absZ = Math.abs(z);
-      if (absZ > 65) {
-        h *= Math.max(0.0, (95 - absZ) / 30);
-      }
+      let h = 0.14 + Math.sin(x * 0.28) * Math.cos(z * 0.26) * 0.34 + Math.sin(x * 0.7 + z * 0.5) * 0.08;
       return Math.max(0.05, h);
     }
 
-    // ฟังก์ชันคำนวณความสูงหน้าผาสามระดับของประภาคาร (Map 4 Lighthouse)
     function getLighthouseTerrainHeight(x, z) {
-      const absX = Math.abs(x);
-      
-      // หน้าผาที่ 1: จุดเริ่มทางเดินหิน (Z: -95 ถึง -42, X ในอาณาเขต [-9.5, 9.5])
-      if (absX <= 9.5 && z >= -95 && z <= -42) {
-        return 1.2;
-      }
-      
-      // ทางสะพานหินโค้งขึ้นเหว (Z: -42 ถึง -18)
-      if (absX <= 3.6 && z >= -42 && z <= -18) {
-        const midZ = -30.0;
-        const distToMid = Math.abs(z - midZ);
-        const t = distToMid / 12.0;
-        return 2.4 - t * t * 1.2;
-      }
-      
-      // หน้าผาที่ 2: ด่านกลางทางเดิน (Z: -18 ถึง 15, X ในอาณาเขต [-9.5, 9.5])
-      if (absX <= 9.5 && z >= -18 && z <= 15) {
-        return 2.4;
-      }
-      
-      // ทางสะพานไม้ไต่ทางชันสูงขึ้น (Z: 15 ถึง 30)
-      if (absX <= 3.2 && z >= 15 && z <= 30) {
-        const t = (z - 15.0) / 15.0;
-        return 2.4 + t * 2.4;
-      }
-      
-      // หน้าผาที่ 3: แท่นประภาคารและหีบขุมทรัพย์สูงสุด (Z: 30 ถึง 85, X ในอาณาเขต [-12, 12])
-      if (absX <= 12.0 && z >= 30 && z <= 85) {
-        return 4.8;
-      }
-      
-      // พื้นทะเลสีม่วงรอบนอกพื้นที่เล่น
-      let h = -2.6;
-      h += Math.sin(x * 0.15) * Math.cos(z * 0.15) * 0.45;
-      return h;
-    }
+      const cx = getLighthouseCenterX(z);
+      const relX = Math.abs(x - cx);
+      const edgeNoise = Math.sin(z * 0.22) * 1.4 + Math.cos(z * 0.38) * 0.9;
 
-    // ขอบเขตพิกัดการเดินเฉพาะเพื่อไม่ให้ผู้เล่นตกหน้าผาใน Map 4
-    function getLighthouseBounds(z) {
-      if (z >= -95 && z <= -42) {
-        return { minX: -9.0, maxX: 9.0 }; // Mound 1
+      if (z >= -94 && z <= -42) {
+        const halfW = 9.8 + edgeNoise;
+        if (relX <= halfW) return 1.45 + (relX > halfW - 1.6 ? -0.45 : Math.sin(x * 0.5 + z * 0.4) * 0.08);
       }
-      if (z > -42 && z < -18) {
-        return { minX: -3.0, maxX: 3.0 }; // Bridge 1 (Stone Bridge)
+      if (relX <= 3.7 && z > -42 && z < -18) {
+        const t = Math.abs(z - (-30.0)) / 12.0;
+        return 2.65 - t * t * 1.15;
       }
       if (z >= -18 && z <= 15) {
-        return { minX: -9.0, maxX: 9.0 }; // Mound 2
+        const halfW = 9.6 + edgeNoise;
+        if (relX <= halfW) return 2.45 + (relX > halfW - 1.6 ? -0.45 : Math.sin(x * 0.5 + z * 0.4) * 0.08);
       }
-      if (z > 15 && z < 30) {
-        return { minX: -2.4, maxX: 2.4 }; // Bridge 2 (Wooden Bridge)
+      if (relX <= 3.3 && z > 15 && z < 30) {
+        const t = (z - 15.0) / 15.0;
+        return 2.45 + t * 2.5;
       }
-      return { minX: -11.0, maxX: 11.0 }; // Mound 3
+      if (z >= 30 && z <= 86) {
+        const taper = z > 68 ? (1.0 - (z - 68) / 26) : 1.0;
+        const halfW = (12.2 + edgeNoise) * Math.max(0.45, taper);
+        if (relX <= halfW) return 4.95 + (relX > halfW - 1.6 ? -0.55 : Math.sin(x * 0.5 + z * 0.4) * 0.08);
+      }
+      return -2.7 + Math.sin(x * 0.14) * Math.cos(z * 0.14) * 0.4;
     }
-    // ============================================================================
-    // 4. LOW-POLY PROCEDURAL SHAPE BUILDERS
-    // ============================================================================
-    function createRock(x, z, scaleX, scaleY, scaleZ, colorHex = 0xb5a695) {
-      const geo = new THREE.DodecahedronGeometry(1, 0);
-      const mat = new THREE.MeshLambertMaterial({ color: colorHex, flatShading: true });
+
+    function getLighthouseBounds(z) {
+      const cx = getLighthouseCenterX(z);
+      if (z >= -94 && z <= -42) return { minX: cx - 8.4, maxX: cx + 8.4 };
+      if (z > -42 && z < -18) return { minX: cx - 2.9, maxX: cx + 2.9 };
+      if (z >= -18 && z <= 15) return { minX: cx - 8.2, maxX: cx + 8.2 };
+      if (z > 15 && z < 30) return { minX: cx - 2.4, maxX: cx + 2.4 };
+      return { minX: cx - 9.4, maxX: cx + 9.4 };
+    }
+
+    function getCurrentTerrainY(x, z) {
+      if (activeMapId === 'beach') return getTerrainHeight(x, z);
+      if (activeMapId === 'forest') return getForestTerrainHeight(x, z);
+      if (activeMapId === 'ruins') return getRuinsTerrainHeight(x, z);
+      return getLighthouseTerrainHeight(x, z);
+    }
+    function createSculptedRockGeo(seed, detail = 1) {
+      const geo = new THREE.IcosahedronGeometry(1, detail);
+      const pos = geo.attributes.position;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const n = 0.84 + 0.30 * Math.sin(v.x * 3.1 + seed) * Math.cos(v.y * 2.7 - seed * 0.7) + 0.14 * Math.sin(v.z * 4.2 + seed * 1.3);
+        v.multiplyScalar(n);
+        if (v.y < -0.25) v.y *= 0.65;
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      const nonIdx = geo.toNonIndexed();
+      nonIdx.computeVertexNormals();
+      return nonIdx;
+    }
+
+    function createRock(x, z, scaleX, scaleY, scaleZ, colorHex = 0xb9aa98, addCollider = true, yOverride = null) {
+      const geo = createSculptedRockGeo(x * 0.37 + z * 0.19, 1);
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.88, metalness: 0.04, flatShading: true });
       const rock = new THREE.Mesh(geo, mat);
-      const y = (activeMapId === 'beach') ? getTerrainHeight(x, z) : getForestTerrainHeight(x, z);
-      rock.position.set(x, y + scaleY * 0.35, z);
+      const y = yOverride !== null ? yOverride : getCurrentTerrainY(x, z);
+      rock.position.set(x, y + scaleY * 0.32, z);
       rock.scale.set(scaleX, scaleY, scaleZ);
-      rock.rotation.set(Math.sin(x) * 0.4, Math.cos(z) * 1.2, 0);
+      rock.rotation.set(Math.sin(x) * 0.25, Math.cos(z) * 1.4, Math.sin(x + z) * 0.15);
       rock.castShadow = true;
       rock.receiveShadow = true;
       mapGroup.add(rock);
 
-      const avgScale = (scaleX + scaleZ) / 2;
-      ROCK_OBSTACLES.push({
-        x: x,
-        z: z,
-        radius: avgScale * 0.72 + 0.38
-      });
+      if (addCollider) {
+        const avgScale = (scaleX + scaleZ) / 2;
+        ROCK_OBSTACLES.push({ x, z, radius: avgScale * 0.70 + 0.30 });
+      }
       return rock;
+    }
+
+    // Small decorative pebbles / dirt clods / rubble (no collider!)
+    function createPebbleCluster(x, z, count = 4, colorHex = 0x9c8e7c, maxScale = 0.32, yOverride = null) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.92, flatShading: true });
+      const baseY = yOverride !== null ? yOverride : getCurrentTerrainY(x, z);
+      for (let i = 0; i < count; i++) {
+        const s = (0.35 + seededRandom(x * 3 + z + i * 7) * 0.65) * maxScale;
+        const p = new THREE.Mesh(new THREE.DodecahedronGeometry(s, 0), mat);
+        const ox = (seededRandom(i * 11 + x) - 0.5) * 1.6;
+        const oz = (seededRandom(i * 13 + z) - 0.5) * 1.6;
+        p.position.set(ox, s * 0.35, oz);
+        p.scale.set(1.2, 0.65, 1.0);
+        p.rotation.set(seededRandom(i) * 2, seededRandom(i + 2) * 3, 0);
+        p.castShadow = true;
+        p.receiveShadow = true;
+        group.add(p);
+      }
+      group.position.set(x, baseY - 0.02, z);
+      mapGroup.add(group);
+    }
+
+    // Decorative fallen leaf patch (Chapter 2)
+    function createFallenLeafPatch(x, z, count = 7) {
+      const group = new THREE.Group();
+      const cols = [0x9e242b, 0xd48b24, 0xc23b2b, 0xe8a832, 0x6b281c];
+      const baseY = getCurrentTerrainY(x, z);
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshStandardMaterial({ color: cols[i % cols.length], roughness: 0.88, side: THREE.DoubleSide });
+        const leaf = new THREE.Mesh(new THREE.CircleGeometry(0.14 + seededRandom(x + i) * 0.14, 5), mat);
+        leaf.rotation.x = -Math.PI / 2;
+        leaf.rotation.z = seededRandom(i * 5 + z) * Math.PI * 2;
+        leaf.position.set((seededRandom(i * 7 + x) - 0.5) * 2.4, 0.03 + i * 0.002, (seededRandom(i * 9 + z) - 0.5) * 2.4);
+        group.add(leaf);
+      }
+      group.position.set(x, baseY, z);
+      mapGroup.add(group);
+    }
+
+    // Low sculpted bush clump (Chapters 2, 3, 4)
+    function createShrubBush(x, z, scale = 1.0, colorHex = 0x5c3a4c) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.88, flatShading: true });
+      const baseY = getCurrentTerrainY(x, z);
+      const puffs = [[0, 0.32, 0, 0.52], [0.35, 0.24, 0.2, 0.36], [-0.32, 0.22, -0.18, 0.34]];
+      puffs.forEach(([px, py, pz, r], idx) => {
+        const m = new THREE.Mesh(createSculptedRockGeo(x + idx * 5, 0), mat);
+        m.scale.setScalar(r * scale);
+        m.position.set(px * scale, py * scale, pz * scale);
+        m.castShadow = true;
+        m.receiveShadow = true;
+        group.add(m);
+      });
+      group.position.set(x, baseY - 0.04, z);
+      mapGroup.add(group);
+    }
+
+    // Rustic wooden fence section (Chapters 2 & 4)
+    function createRusticFence(x, z, rotY = 0, posts = 3, colorHex = 0x543a2a) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.92, flatShading: true });
+      const spacing = 1.15;
+      const totalLen = (posts - 1) * spacing;
+      for (let i = 0; i < posts; i++) {
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 0.12), mat);
+        p.position.set(-totalLen / 2 + i * spacing, 0.45, 0);
+        p.rotation.z = (seededRandom(x + i) - 0.5) * 0.12;
+        p.castShadow = true;
+        group.add(p);
+      }
+      [0.32, 0.72].forEach((ry) => {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(totalLen + 0.35, 0.09, 0.07), mat);
+        rail.position.set(0, ry, 0.06);
+        rail.rotation.z = (seededRandom(z + ry) - 0.5) * 0.04;
+        rail.castShadow = true;
+        group.add(rail);
+      });
+      group.position.set(x, getCurrentTerrainY(x, z) - 0.05, z);
+      group.rotation.y = rotY;
+      mapGroup.add(group);
+    }
+
+    // Rising chimney smoke puffs (Chapter 2)
+    function addSmokeColumn(x, y, z, count = 5) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: getMistTexture(),
+        color: 0xd6cfc7,
+        transparent: true,
+        opacity: 0.36,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      for (let i = 0; i < count; i++) {
+        const sprite = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.4), mat.clone());
+        sprite.position.set(x, y + i * 0.9, z);
+        mapGroup.add(sprite);
+        animatedSmoke.push({ mesh: sprite, baseX: x, baseY: y, baseZ: z, offset: i / count });
+      }
+    }
+
+    function createTropicalFern(x, z, scale = 1, colorHex = 0x5c9638) {
+      const group = new THREE.Group();
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.75, flatShading: true, side: THREE.DoubleSide });
+      const fronds = 8;
+      for (let i = 0; i < fronds; i++) {
+        const angle = (i / fronds) * Math.PI * 2 + seededRandom(x + i) * 0.3;
+        const leafGroup = new THREE.Group();
+        leafGroup.rotation.y = angle;
+        const s1 = new THREE.Mesh(new THREE.ConeGeometry(0.24 * scale, 1.0 * scale, 4), mat);
+        s1.rotation.z = -0.82;
+        s1.position.set(0.45 * scale, 0.38 * scale, 0);
+        const s2 = new THREE.Mesh(new THREE.ConeGeometry(0.18 * scale, 0.85 * scale, 4), mat);
+        s2.rotation.z = -1.35;
+        s2.position.set(1.05 * scale, 0.42 * scale, 0);
+        leafGroup.add(s1, s2);
+        group.add(leafGroup);
+      }
+      group.position.set(x, getCurrentTerrainY(x, z) - 0.05, z);
+      mapGroup.add(group);
     }
 
     function createGrassTuft(x, z, scale = 1, colorHex = 0x6c8c42) {
       const group = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: colorHex, flatShading: true });
-      for (let i = 0; i < 6; i++) {
-        const bladeGeo = new THREE.ConeGeometry(0.18 * scale, 1.3 * scale, 4);
-        bladeGeo.translate(0, 0.65 * scale, 0);
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.82, flatShading: true });
+      for (let i = 0; i < 7; i++) {
+        const h = (0.85 + seededRandom(x * 3 + i) * 0.6) * scale;
+        const bladeGeo = new THREE.ConeGeometry(0.15 * scale, h, 4);
+        bladeGeo.translate(0, h / 2, 0);
         const blade = new THREE.Mesh(bladeGeo, mat);
-        const angle = (i / 6) * Math.PI * 2;
-        blade.rotation.z = Math.cos(angle) * 0.38;
-        blade.rotation.x = Math.sin(angle) * 0.38;
+        const angle = (i / 7) * Math.PI * 2;
+        blade.rotation.z = Math.cos(angle) * 0.44;
+        blade.rotation.x = Math.sin(angle) * 0.44;
         group.add(blade);
       }
-      const y = (activeMapId === 'beach') ? getTerrainHeight(x, z) : getForestTerrainHeight(x, z);
-      group.position.set(x, y, z);
+      group.position.set(x, getCurrentTerrainY(x, z) - 0.04, z);
       mapGroup.add(group);
     }
 
-    function createPalmTree(x, z, height = 9, lean = 0.18) {
+    function createPalmTree(x, z, height = 9.5, lean = 0.2) {
       const group = new THREE.Group();
-      const trunkMat = new THREE.MeshLambertMaterial({ color: 0x7c5836, flatShading: true });
-      const leafMat = new THREE.MeshLambertMaterial({ color: 0x5d9936, flatShading: true });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x86613e, roughness: 0.9, flatShading: true });
+      const ringMat = new THREE.MeshStandardMaterial({ color: 0x6e4d2e, roughness: 0.92, flatShading: true });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x5da137, roughness: 0.72, flatShading: true });
+      const leafTipMat = new THREE.MeshStandardMaterial({ color: 0x73b843, roughness: 0.72, flatShading: true });
+      const cocoMat = new THREE.MeshStandardMaterial({ color: 0x5c3c1e, roughness: 0.85, flatShading: true });
 
-      const segments = 6;
+      const segments = 8;
       const segH = height / segments;
-      let curX = 0;
-      let curY = 0;
+      let curX = 0, curY = 0;
 
       for (let i = 0; i < segments; i++) {
-        const rBottom = 0.42 * (1 - i * 0.08);
-        const rTop = 0.36 * (1 - i * 0.08);
-        const cylGeo = new THREE.CylinderGeometry(rTop, rBottom, segH, 6);
-        cylGeo.translate(0, segH / 2, 0);
-        const seg = new THREE.Mesh(cylGeo, trunkMat);
-        seg.position.set(curX, curY, 0);
-        const tilt = lean * ((i + 0.5) / segments);
-        seg.rotation.z = -tilt;
-        seg.castShadow = true;
-        group.add(seg);
+        const t = i / segments;
+        const rBottom = 0.48 * (1 - t * 0.52);
+        const rTop = 0.44 * (1 - (t + 0.12) * 0.52);
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBottom, segH * 1.06, 7), i % 2 === 0 ? trunkMat : ringMat);
+        cyl.geometry.translate(0, segH / 2, 0);
+        cyl.position.set(curX, curY, 0);
+        const tilt = lean * ((i + 0.5) / segments) * 1.45;
+        cyl.rotation.z = -tilt;
+        cyl.castShadow = true;
+        cyl.receiveShadow = true;
+        group.add(cyl);
 
         curX += Math.sin(tilt) * segH;
         curY += Math.cos(tilt) * segH;
@@ -465,36 +951,54 @@ function createIslandMaps() {
 
       const crown = new THREE.Group();
       crown.position.set(curX, curY, 0);
-      const numFronds = 7;
-      for (let i = 0; i < numFronds; i++) {
-        const frondGroup = new THREE.Group();
-        const leafGeo = new THREE.BoxGeometry(3.4, 0.12, 0.85);
-        leafGeo.translate(1.7, 0, 0);
-        const leaf = new THREE.Mesh(leafGeo, leafMat);
-        leaf.rotation.z = -0.32;
-        leaf.castShadow = true;
-        frondGroup.add(leaf);
-        frondGroup.rotation.y = (i / numFronds) * Math.PI * 2;
-        crown.add(frondGroup);
+
+      for (let c = 0; c < 3; c++) {
+        const a = (c / 3) * Math.PI * 2;
+        const coco = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), cocoMat);
+        coco.position.set(Math.cos(a) * 0.3, -0.25, Math.sin(a) * 0.3);
+        crown.add(coco);
       }
+
+      const numFronds = 9;
+      for (let i = 0; i < numFronds; i++) {
+        const tier = i % 2;
+        const frond = new THREE.Group();
+        frond.rotation.y = (i / numFronds) * Math.PI * 2 + tier * 0.2;
+        frond.rotation.z = tier === 0 ? 0.22 : -0.08;
+
+        const seg1 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.08, 0.72), leafMat);
+        seg1.position.set(0.75, 0.12, 0);
+        seg1.rotation.z = 0.12;
+        seg1.castShadow = true;
+
+        const seg2 = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.07, 0.88), leafMat);
+        seg2.position.set(2.15, -0.18, 0);
+        seg2.rotation.z = -0.34;
+        seg2.castShadow = true;
+
+        const seg3 = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 4), leafTipMat);
+        seg3.rotation.z = -Math.PI / 2 - 0.78;
+        seg3.scale.set(0.25, 1, 1);
+        seg3.position.set(3.25, -0.95, 0);
+        seg3.castShadow = true;
+
+        frond.add(seg1, seg2, seg3);
+        crown.add(frond);
+      }
+
       group.add(crown);
-      group.position.set(x, getTerrainHeight(x, z) - 0.1, z);
+      group.position.set(x, getTerrainHeight(x, z) - 0.15, z);
+      group.rotation.y = seededRandom(x + z) * Math.PI * 2;
       mapGroup.add(group);
-      
-      ROCK_OBSTACLES.push({ x: x, z: z, radius: 0.8 });
+      ROCK_OBSTACLES.push({ x, z, radius: 0.85 });
     }
 
     function createCloud(x, y, z, scale = 1) {
       const group = new THREE.Group();
-      const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, flatShading: true });
-      const parts = [
-        [0, 0, 0, 3.2],
-        [2.6, -0.3, 0.4, 2.4],
-        [-2.6, -0.4, -0.3, 2.2],
-        [1.1, 0.9, -0.4, 2.5]
-      ];
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, flatShading: true });
+      const parts = [[0, 0, 0, 3.2], [2.7, -0.3, 0.4, 2.5], [-2.7, -0.4, -0.3, 2.3], [1.2, 0.9, -0.4, 2.5]];
       parts.forEach(([px, py, pz, r]) => {
-        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), mat);
+        const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1), mat);
         m.position.set(px, py, pz);
         group.add(m);
       });
@@ -503,2107 +1007,1958 @@ function createIslandMaps() {
       mapGroup.add(group);
     }
 
-    // ============================================================================
-    // 5. MAP 1: BEACH ENVIRONMENT BUILDER
-    // ============================================================================
-    let waterMesh, foamMesh;
+    function addMistPatch(x, y, z, size = 14, opacity = 0.34, tint = 0xcbd5e1) {
+      const mat = new THREE.MeshBasicMaterial({
+        map: getMistTexture(),
+        color: tint,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(size, size), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.set(x, y, z);
+      mapGroup.add(mesh);
+      animatedMist.push({ mesh, baseX: x, phase: seededRandom(x + z) * Math.PI * 2, speed: 0.35 + seededRandom(x) * 0.25 });
+    }
 
+    // ============================================================================
+    // 6. DETAILED REQUIRED OBJECT BUILDERS (item 1-2.jpeg & item 3-4.jpeg)
+    // ============================================================================
+
+    // ITEM 1: Glass Bottle + Cork + Handwritten Parchment Letter (Rotated so paper faces player!)
+    function createBottleAndLetter(x, z) {
+      const group = new THREE.Group();
+      const y = getTerrainHeight(x, z);
+
+      const glassMat = new THREE.MeshPhysicalMaterial({
+        color: 0xb7e5eb,
+        roughness: 0.12,
+        metalness: 0.05,
+        transparent: true,
+        opacity: 0.72,
+        clearcoat: 0.8
+      });
+
+      const bottleSub = new THREE.Group();
+      bottleSub.rotation.z = Math.PI / 2;
+      bottleSub.rotation.y = -0.35;
+
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.36, 1.35, 12), glassMat);
+      bottleSub.add(body);
+      const shoulder = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.34, 0.32, 12), glassMat);
+      shoulder.position.y = 0.82;
+      bottleSub.add(shoulder);
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.14, 0.32, 10), glassMat);
+      neck.position.y = 1.12;
+      bottleSub.add(neck);
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.14, 0.04, 6, 12), glassMat);
+      lip.rotation.x = Math.PI / 2;
+      lip.position.y = 1.28;
+      bottleSub.add(lip);
+
+      const innerNote = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.95, 8), new THREE.MeshStandardMaterial({ color: 0xeed9b7, roughness: 0.9 }));
+      bottleSub.add(innerNote);
+      bottleSub.position.set(0.35, 0, 0.35);
+      group.add(bottleSub);
+
+      // Cork clearly visible on the player's approach side (-Z)
+      const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.26, 8), new THREE.MeshStandardMaterial({ color: 0x9c6d44, roughness: 0.92, flatShading: true }));
+      cork.position.set(-0.68, -0.14, -0.35);
+      cork.rotation.set(0.3, 0.4, Math.PI / 2);
+      cork.castShadow = true;
+      group.add(cork);
+
+      // Crumpled handwritten parchment sheet placed IN FRONT (-Z side) angled gently toward the approaching player!
+      const noteGeo = new THREE.PlaneGeometry(0.95, 1.12, 4, 4);
+      const nPos = noteGeo.attributes.position;
+      for (let i = 0; i < nPos.count; i++) {
+        nPos.setZ(i, Math.sin(i * 1.7) * 0.035);
+      }
+      noteGeo.computeVertexNormals();
+      const note = new THREE.Mesh(noteGeo, new THREE.MeshStandardMaterial({
+        map: getParchmentTexture(),
+        roughness: 0.88,
+        side: THREE.DoubleSide
+      }));
+      note.rotation.x = -Math.PI / 2 + 0.24; // Tilted slightly toward -Z so the player clearly sees the handwritten paper!
+      note.rotation.z = 0.22;
+      note.position.set(-0.22, -0.06, -0.82);
+      note.castShadow = true;
+      group.add(note);
+
+      group.position.set(x, y + 0.26, z);
+      mapGroup.add(group);
+    }
+
+    // ITEM 2: Aged Bronze Hanging Bell with Verdigris Patina (Chapter 2)
+    function createBronzeBell() {
+      const bellGroup = new THREE.Group();
+      const bronzeMat = new THREE.MeshStandardMaterial({ color: 0x8b7556, roughness: 0.55, metalness: 0.48, flatShading: true });
+      const patinaMat = new THREE.MeshStandardMaterial({ color: 0x5c7c6f, roughness: 0.68, metalness: 0.28, flatShading: true });
+      const ropeMat = new THREE.MeshStandardMaterial({ color: 0x8c704c, roughness: 0.95, flatShading: true });
+
+      const rope = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.035, 6, 10), ropeMat);
+      rope.position.y = 0.42;
+      bellGroup.add(rope);
+
+      const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.22, 0.22, 10), bronzeMat);
+      crown.position.y = 0.24;
+      const mid = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.34, 0.38, 10), patinaMat);
+      mid.position.y = -0.05;
+      const flare = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.50, 0.24, 10), bronzeMat);
+      flare.position.y = -0.36;
+      const lip = new THREE.Mesh(new THREE.TorusGeometry(0.49, 0.04, 6, 12), bronzeMat);
+      lip.rotation.x = Math.PI / 2;
+      lip.position.y = -0.48;
+
+      const clapper = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 8), new THREE.MeshStandardMaterial({ color: 0x4b3b29, roughness: 0.6, metalness: 0.5 }));
+      clapper.position.y = -0.52;
+
+      bellGroup.add(crown, mid, flare, lip, clapper);
+      bellGroup.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      return bellGroup;
+    }
+
+    // ITEM 3: Stitched Burlap Ragdoll (Chapter 2)
+    function createStitchedDoll() {
+      const doll = new THREE.Group();
+      const burlapMat = new THREE.MeshStandardMaterial({ color: 0xd5bea0, roughness: 0.94, flatShading: true });
+      const seamMat = new THREE.MeshStandardMaterial({ color: 0x5c4632, roughness: 0.95 });
+      const btnMat = new THREE.MeshStandardMaterial({ color: 0x3b2c20, roughness: 0.6, flatShading: true });
+      const tagMat = new THREE.MeshStandardMaterial({ color: 0xece0c8, roughness: 0.9 });
+
+      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.44, 1), burlapMat);
+      head.position.y = 0.92;
+      head.castShadow = true;
+      doll.add(head);
+
+      const eyeL = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.05, 8), btnMat);
+      eyeL.rotation.x = Math.PI / 2;
+      eyeL.position.set(-0.16, 0.96, 0.39);
+      const eyeR = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.05, 8), btnMat);
+      eyeR.rotation.x = Math.PI / 2;
+      eyeR.position.set(0.16, 0.96, 0.40);
+      doll.add(eyeL, eyeR);
+
+      const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.025, 0.03), seamMat);
+      mouth.position.set(0, 0.77, 0.41);
+      doll.add(mouth);
+      for (let s = -2; s <= 2; s++) {
+        const tick = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.06, 0.03), seamMat);
+        tick.position.set(s * 0.05, 0.77, 0.415);
+        doll.add(tick);
+      }
+
+      const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 1), burlapMat);
+      body.scale.set(0.95, 1.15, 0.85);
+      body.position.y = 0.38;
+      body.castShadow = true;
+      doll.add(body);
+
+      const tag = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.22, 0.02), tagMat);
+      tag.position.set(0.12, 0.38, 0.29);
+      tag.rotation.z = 0.18;
+      doll.add(tag);
+
+      const armR = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.10, 0.44, 7), burlapMat);
+      armR.position.set(-0.34, 0.38, 0.06);
+      armR.rotation.set(0.2, 0, -0.52);
+      armR.castShadow = true;
+      doll.add(armR);
+
+      const armL = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.07, 0.22, 6), burlapMat);
+      armL.position.set(0.30, 0.46, 0.05);
+      armL.rotation.set(0.1, 0, 0.65);
+      armL.castShadow = true;
+      doll.add(armL);
+
+      const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.12, 0.48, 7), burlapMat);
+      legL.position.set(-0.22, 0.12, 0.28);
+      legL.rotation.set(Math.PI / 2 - 0.15, 0.45, 0);
+      legL.castShadow = true;
+      const legR = legL.clone();
+      legR.position.x = 0.22;
+      legR.rotation.y = -0.45;
+      doll.add(legL, legR);
+
+      return doll;
+    }
+
+    // ITEM 4: Ornate Brass Antique Key
+    function createOrnateKey(scale = 1.0) {
+      const key = new THREE.Group();
+      const brassMat = new THREE.MeshStandardMaterial({ color: 0xdcb44a, roughness: 0.38, metalness: 0.72, flatShading: true });
+
+      const ringMain = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.045, 6, 10), brassMat);
+      ringMain.rotation.x = Math.PI / 2;
+      ringMain.position.x = -0.42;
+      const lobe1 = new THREE.Mesh(new THREE.TorusGeometry(0.08, 0.032, 5, 8), brassMat);
+      lobe1.rotation.x = Math.PI / 2;
+      lobe1.position.set(-0.56, 0, 0.08);
+      const lobe2 = lobe1.clone();
+      lobe2.position.z = -0.08;
+      key.add(ringMain, lobe1, lobe2);
+
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.85, 8), brassMat);
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.x = 0.12;
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.08, 8), brassMat);
+      collar.rotation.z = Math.PI / 2;
+      collar.position.x = -0.18;
+      key.add(shaft, collar);
+
+      const tooth1 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.04, 0.22), brassMat);
+      tooth1.position.set(0.42, 0, 0.11);
+      const tooth2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.04, 0.14), brassMat);
+      tooth2.position.set(0.28, 0, 0.08);
+      key.add(tooth1, tooth2);
+
+      key.scale.setScalar(scale);
+      key.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      return key;
+    }
+
+    // ITEM 5: Standing Arched Wooden Mirror with Draped Cloth
+    function createStandingMirror() {
+      const mirrorGroup = new THREE.Group();
+      const woodMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#8c623d', '#5c3c22'), roughness: 0.78 });
+      const glassMat = new THREE.MeshStandardMaterial({ color: 0xdbeafe, roughness: 0.08, metalness: 0.85 });
+      const clothMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd1, roughness: 0.92, flatShading: true });
+
+      [-0.68, 0.68].forEach((sx) => {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.75, 0.10), woodMat);
+        post.position.set(sx, 0.92, 0);
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.95), woodMat);
+        foot.position.set(sx, 0.06, 0);
+        mirrorGroup.add(post, foot);
+      });
+      const crossbar = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.10, 0.10), woodMat);
+      crossbar.position.set(0, 0.36, 0);
+      mirrorGroup.add(crossbar);
+
+      const frame = new THREE.Group();
+      frame.position.set(0, 1.48, 0);
+      frame.rotation.x = -0.10;
+
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.22, 2.28, 0.10), woodMat);
+      const archCap = new THREE.Mesh(new THREE.CylinderGeometry(0.61, 0.61, 0.10, 12, 1, false, 0, Math.PI), woodMat);
+      archCap.rotation.z = Math.PI / 2;
+      archCap.rotation.y = Math.PI / 2;
+      archCap.position.y = 1.14;
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1.02, 2.12), glassMat);
+      pane.position.z = 0.058;
+      frame.add(back, archCap, pane);
+      mirrorGroup.add(frame);
+
+      const drapeTop = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 1), clothMat);
+      drapeTop.scale.set(0.9, 0.65, 1.1);
+      drapeTop.position.set(0.72, 1.52, 0.04);
+      const drapeHang = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.05, 6), clothMat);
+      drapeHang.position.set(0.76, 1.05, 0.08);
+      drapeHang.rotation.z = -0.08;
+      mirrorGroup.add(drapeTop, drapeHang);
+
+      mirrorGroup.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      return mirrorGroup;
+    }
+
+    // ITEM 6: Retro Cassette Boombox + 2 Loose Cassette Tapes
+    function createBoomboxAndTapes() {
+      const group = new THREE.Group();
+      const creamMat = new THREE.MeshStandardMaterial({ color: 0xc9c2b2, roughness: 0.72, flatShading: true });
+      const darkMat = new THREE.MeshStandardMaterial({ color: 0x3b424c, roughness: 0.65, flatShading: true });
+      const redMat = new THREE.MeshStandardMaterial({ color: 0xc83e3b, roughness: 0.5 });
+      const strapMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.9 });
+
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.54, 0.28), creamMat);
+      body.position.y = 0.27;
+      group.add(body);
+
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.28, 0.04), darkMat);
+      deck.position.set(-0.20, 0.26, 0.135);
+      group.add(deck);
+      [-0.29, -0.11].forEach((rx) => {
+        const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 8), creamMat);
+        reel.rotation.x = Math.PI / 2;
+        reel.position.set(rx, 0.26, 0.145);
+        group.add(reel);
+      });
+
+      const grille = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.30, 0.03), darkMat);
+      grille.position.set(0.25, 0.24, 0.135);
+      group.add(grille);
+
+      for (let b = 0; b < 5; b++) {
+        const btn = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.07), b === 3 ? redMat : darkMat);
+        btn.position.set(-0.32 + b * 0.11, 0.56, 0.02);
+        group.add(btn);
+      }
+      const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.06, 8), darkMat);
+      knob.position.set(0.36, 0.56, 0.02);
+      group.add(knob);
+
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 5, 10, Math.PI * 1.15), strapMat);
+      strap.position.set(-0.52, 0.18, 0.05);
+      strap.rotation.z = 1.2;
+      group.add(strap);
+
+      const tapeConfigs = [
+        { x: 0.18, z: 0.34, rotY: 0.15, labelCol: 0xd97742 },
+        { x: 0.54, z: 0.24, rotY: -0.35, labelCol: 0x4ca3b8 }
+      ];
+      tapeConfigs.forEach((tc) => {
+        const tape = new THREE.Group();
+        const shell = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.045, 0.17), darkMat);
+        const lbl = new THREE.Mesh(new THREE.BoxGeometry(0.21, 0.05, 0.11), new THREE.MeshStandardMaterial({ color: tc.labelCol, roughness: 0.7 }));
+        tape.add(shell, lbl);
+        tape.position.set(tc.x, 0.025, tc.z);
+        tape.rotation.y = tc.rotY;
+        group.add(tape);
+      });
+
+      group.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      return group;
+    }
+
+    // ITEM 7: Open Wooden Treasure Chest + Framed Silhouette Photo + Wax-Sealed Envelope + Key
+    function createTreasureChestSet() {
+      const group = new THREE.Group();
+      const woodMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#7b5233', '#492d19'), roughness: 0.8 });
+      const ironMat = new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.48, metalness: 0.65, flatShading: true });
+      const liningMat = new THREE.MeshStandardMaterial({ color: 0x61412b, roughness: 0.92 });
+
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(1.76, 0.14, 1.06), liningMat);
+      floor.position.y = 0.07;
+      const frontW = new THREE.Mesh(new THREE.BoxGeometry(1.80, 0.78, 0.12), woodMat);
+      frontW.position.set(0, 0.42, 0.50);
+      const backW = frontW.clone();
+      backW.position.z = -0.50;
+      const leftW = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.78, 0.96), woodMat);
+      leftW.position.set(-0.84, 0.42, 0);
+      const rightW = leftW.clone();
+      rightW.position.x = 0.84;
+      group.add(floor, frontW, backW, leftW, rightW);
+
+      [[-0.86, 0.52], [0.86, 0.52], [-0.86, -0.52], [0.86, -0.52]].forEach(([cx, cz]) => {
+        const bTop = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 0.18), ironMat);
+        bTop.position.set(cx, 0.74, cz);
+        const bBot = bTop.clone();
+        bBot.position.y = 0.10;
+        group.add(bTop, bBot);
+      });
+      const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 0.06), ironMat);
+      lockPlate.position.set(0, 0.56, 0.56);
+      group.add(lockPlate);
+
+      const lidPivot = new THREE.Group();
+      lidPivot.position.set(0, 0.80, -0.50);
+      lidPivot.rotation.x = -1.18;
+      const lidTop = new THREE.Mesh(new THREE.BoxGeometry(1.84, 0.24, 1.12), woodMat);
+      lidTop.position.set(0, 0.12, 0.52);
+      const clasp = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.22, 0.08), ironMat);
+      clasp.position.set(0, 0.06, 1.08);
+      lidPivot.add(lidTop, clasp);
+      group.add(lidPivot);
+
+      const photoGroup = new THREE.Group();
+      const pFrame = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.68, 0.06), woodMat);
+      const pPic = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.56), new THREE.MeshStandardMaterial({ map: getSilhouettePhotoTexture(), roughness: 0.7 }));
+      pPic.position.z = 0.036;
+      const pStand = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.52, 0.04), woodMat);
+      pStand.position.set(0, -0.05, -0.14);
+      pStand.rotation.x = 0.42;
+      photoGroup.add(pFrame, pPic, pStand);
+      photoGroup.position.set(-0.34, 0.48, 0.06);
+      photoGroup.rotation.set(-0.18, 0.24, 0);
+      group.add(photoGroup);
+
+      const envGroup = new THREE.Group();
+      const envBody = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.04, 0.38), new THREE.MeshStandardMaterial({ color: 0xf0e2c6, roughness: 0.85 }));
+      const waxSeal = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.025, 10), new THREE.MeshStandardMaterial({ color: 0xa64438, roughness: 0.45 }));
+      waxSeal.position.y = 0.025;
+      envGroup.add(envBody, waxSeal);
+      envGroup.position.set(0.32, 0.22, 0.12);
+      envGroup.rotation.set(0.15, -0.28, 0.08);
+      group.add(envGroup);
+
+      const chestKey = createOrnateKey(0.65);
+      chestKey.position.set(0.24, 0.20, 0.34);
+      chestKey.rotation.y = 0.4;
+      group.add(chestKey);
+
+      const chestLight = new THREE.PointLight(0xfde08d, 2.2, 9);
+      chestLight.position.set(0, 1.35, 0.3);
+      group.add(chestLight);
+
+      group.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+      return group;
+    }
+
+    // ============================================================================
+    // 7. CHARACTER BUILDERS (npc.jpeg)
+    // ============================================================================
+    function createHumanCharacter({ shirtColor = 0xffffff, pantsColor = 0x3b6998, hasWatch = true, isHawaiian = false, isBoy = false }) {
+      const root = new THREE.Group();
+
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2ae88, roughness: 0.78, flatShading: true });
+      const hairMat = new THREE.MeshStandardMaterial({ color: isBoy ? 0x3e2a1e : 0x2a2220, roughness: 0.85, flatShading: true });
+      const shoeMat = new THREE.MeshStandardMaterial({ color: 0x45352b, roughness: 0.85, flatShading: true });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1e1917 });
+
+      let shirtMat;
+      if (isHawaiian) {
+        shirtMat = new THREE.MeshStandardMaterial({ map: getHawaiianTexture(), roughness: 0.82 });
+      } else if (isBoy) {
+        shirtMat = new THREE.MeshStandardMaterial({ color: 0x5c7288, roughness: 0.88, flatShading: true });
+      } else {
+        shirtMat = new THREE.MeshStandardMaterial({ color: shirtColor, roughness: 0.82, flatShading: true });
+      }
+      const pantsMat = new THREE.MeshStandardMaterial({ color: isBoy ? 0x2e3138 : (isHawaiian ? 0x26344b : pantsColor), roughness: 0.88, flatShading: true });
+
+      const headGroup = new THREE.Group();
+      headGroup.position.y = isBoy ? 2.12 : 2.66;
+      const headMesh = new THREE.Mesh(new THREE.IcosahedronGeometry(isBoy ? 0.34 : 0.31, 1), skinMat);
+      headMesh.scale.set(0.95, 1.08, 0.98);
+      headMesh.castShadow = true;
+      headGroup.add(headMesh);
+
+      [-0.10, 0.10].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 6, 6), eyeMat);
+        eye.position.set(ex, 0.02, isBoy ? 0.30 : 0.27);
+        headGroup.add(eye);
+      });
+
+      const hairMain = new THREE.Mesh(new THREE.IcosahedronGeometry(isBoy ? 0.37 : 0.34, 1), hairMat);
+      hairMain.position.set(0, 0.10, -0.05);
+      hairMain.scale.set(1.04, 0.92, 1.08);
+      headGroup.add(hairMain);
+      root.add(headGroup);
+
+      const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 0.22, 7), skinMat);
+      neck.position.y = isBoy ? 1.78 : 2.32;
+      root.add(neck);
+
+      const torsoH = isBoy ? 0.86 : 1.16;
+      const torsoMesh = new THREE.Mesh(new THREE.CylinderGeometry(isBoy ? 0.34 : 0.44, isBoy ? 0.31 : 0.36, torsoH, 8), shirtMat);
+      torsoMesh.position.y = isBoy ? 1.36 : 1.74;
+      torsoMesh.scale.set(1.0, 1.0, 0.68);
+      torsoMesh.castShadow = true;
+      root.add(torsoMesh);
+
+      function makeArm(side) {
+        const arm = new THREE.Group();
+        arm.position.set(side * (isBoy ? 0.40 : 0.50), isBoy ? 1.72 : 2.22, 0);
+        const upper = new THREE.Mesh(new THREE.CylinderGeometry(isBoy ? 0.12 : 0.14, isBoy ? 0.10 : 0.12, isBoy ? 0.42 : 0.40, 7), shirtMat);
+        upper.position.y = -0.18;
+        upper.castShadow = true;
+        arm.add(upper);
+
+        const lower = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.095, isBoy ? 0.08 : 0.075, isBoy ? 0.36 : 0.56, 7),
+          isBoy ? shirtMat : skinMat
+        );
+        lower.position.y = isBoy ? -0.52 : -0.62;
+        lower.castShadow = true;
+        arm.add(lower);
+
+        const hand = new THREE.Mesh(new THREE.IcosahedronGeometry(0.085, 0), skinMat);
+        hand.position.y = isBoy ? -0.74 : -0.92;
+        arm.add(hand);
+
+        if (hasWatch && !isBoy && side === -1) {
+          const watch = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.07, 8), new THREE.MeshStandardMaterial({ color: 0xb0b8c4, metalness: 0.6, roughness: 0.3 }));
+          watch.position.y = -0.82;
+          arm.add(watch);
+        }
+        return arm;
+      }
+
+      const leftArm = makeArm(-1);
+      const rightArm = makeArm(1);
+      root.add(leftArm, rightArm);
+
+      function makeLeg(side) {
+        const leg = new THREE.Group();
+        leg.position.set(side * (isBoy ? 0.15 : 0.19), isBoy ? 0.95 : 1.15, 0);
+        const pant = new THREE.Mesh(new THREE.CylinderGeometry(isBoy ? 0.135 : 0.165, isBoy ? 0.11 : 0.13, isBoy ? 0.84 : 1.05, 7), pantsMat);
+        pant.position.y = isBoy ? -0.42 : -0.52;
+        pant.castShadow = true;
+        leg.add(pant);
+
+        const shoe = new THREE.Mesh(new THREE.BoxGeometry(isBoy ? 0.20 : 0.23, 0.14, isBoy ? 0.32 : 0.38), shoeMat);
+        shoe.position.set(0, isBoy ? -0.88 : -1.08, 0.06);
+        shoe.castShadow = true;
+        leg.add(shoe);
+        return leg;
+      }
+
+      const leftLeg = makeLeg(-1);
+      const rightLeg = makeLeg(1);
+      root.add(leftLeg, rightLeg);
+
+      if (isBoy) root.scale.setScalar(0.68);
+      return { root, leftArm, rightArm, leftLeg, rightLeg };
+    }
+
+    function createGlowingSpirit() {
+      const spirit = new THREE.Group();
+      const bodyMat = new THREE.MeshStandardMaterial({
+        color: 0xdff6ff,
+        emissive: 0x7dd3fc,
+        emissiveIntensity: 0.68,
+        roughness: 0.25,
+        transparent: true,
+        opacity: 0.90,
+        flatShading: true
+      });
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+      const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.50, 1), bodyMat);
+      head.position.y = 1.62;
+      spirit.add(head);
+
+      [-0.17, 0.17].forEach((ex) => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), eyeMat);
+        eye.scale.set(0.85, 1.25, 0.5);
+        eye.position.set(ex, 1.62, 0.44);
+        spirit.add(eye);
+      });
+
+      const torso = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), bodyMat);
+      torso.scale.set(0.95, 1.25, 0.85);
+      torso.position.y = 0.86;
+      spirit.add(torso);
+
+      [-0.44, 0.44].forEach((ax) => {
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.08, 0.52, 6), bodyMat);
+        arm.position.set(ax, 0.92, 0);
+        arm.rotation.z = ax < 0 ? -0.45 : 0.45;
+        spirit.add(arm);
+      });
+
+      [-0.18, 0.18].forEach((lx) => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.10, 0.46, 6), bodyMat);
+        leg.position.set(lx, 0.26, 0);
+        spirit.add(leg);
+      });
+
+      const glow = new THREE.PointLight(0x67e8f9, 2.4, 15);
+      glow.position.set(0, 1.4, 0.3);
+      spirit.add(glow);
+
+      return spirit;
+    }
+
+    // ============================================================================
+    // 8. CHAPTER 1: TROPICAL BEACH (High-detail sand, non-trapping rocks, facing spirit & note)
+    // ============================================================================
     function buildBeachMap() {
-      // 5.1 Sand Plane
-      const segX = 44;
-      const segZ = 120;
+      const segX = 76, segZ = 190;
       const sandGeo = new THREE.PlaneGeometry(MAP_CONFIG_BEACH.width, MAP_CONFIG_BEACH.length, segX, segZ);
       sandGeo.rotateX(-Math.PI / 2);
 
       const pos = sandGeo.attributes.position;
       const colors = [];
-      const cDrySand = new THREE.Color(0xf5deb3);
-      const cDuneSand = new THREE.Color(0xe9c992);
-      const cWetSand = new THREE.Color(0xdbbd85);
-      const cSeaBed = new THREE.Color(0x2892b5);
+      const cDrySand = new THREE.Color(0xf6e2b3);
+      const cDuneSand = new THREE.Color(0xedd194);
+      const cWetSand = new THREE.Color(0xdcc084);
+      const cSeaBed = new THREE.Color(0x2d9cbd);
 
       for (let i = 0; i < pos.count; i++) {
         let vx = pos.getX(i);
         const vz = pos.getZ(i);
-        
         const absZ = Math.abs(vz);
-        const taperStart = 55.0;
-        const maxZ = 95.0;
-        if (absZ > taperStart) {
-          const factor = (absZ - taperStart) / (maxZ - taperStart);
-          const scale = Math.cos(factor * Math.PI / 2);
-          const centerX = -6.0;
-          vx = centerX + (vx - centerX) * scale;
+        if (absZ > 64.0) {
+          const scale = Math.cos(Math.min(1, (absZ - 64.0) / 34.0) * Math.PI * 0.46);
+          vx = -5.5 + (vx - (-5.5)) * scale;
           pos.setX(i, vx);
         }
-
         const vy = getTerrainHeight(vx, vz);
         pos.setY(i, vy);
 
         const shoreX = getShorelineX(vz);
         const leftShoreX = getLeftShorelineX(vz);
         let col;
-        if (vx > shoreX + 1.2 || vx < leftShoreX - 1.2) {
-          col = cSeaBed;
-        } else if (vx > shoreX - 2.0 || vx < leftShoreX + 2.0) {
-          col = cWetSand;
-        } else if (vx < -5 && vx > -15) {
-          col = cDuneSand;
-        } else {
-          col = cDrySand;
-        }
+        if (vx > shoreX + 1.1 || vx < leftShoreX - 1.1) col = cSeaBed.clone();
+        else if (vx > shoreX - 2.2 || vx < leftShoreX + 2.2) col = cWetSand.clone();
+        else if (vy > 2.2) col = cDuneSand.clone();
+        else col = cDrySand.clone();
+
+        col.offsetHSL(0, 0, (seededRandom(i * 1.37) - 0.5) * 0.035);
         colors.push(col.r, col.g, col.b);
       }
 
       sandGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      const nonIndexedSand = sandGeo.toNonIndexed();
-      nonIndexedSand.computeVertexNormals();
-
-      const sandMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-      const sandMesh = new THREE.Mesh(nonIndexedSand, sandMat);
+      const nonIdxSand = sandGeo.toNonIndexed();
+      nonIdxSand.computeVertexNormals();
+      const beachTex = getGroundDetailTexture('beach');
+      const sandMesh = new THREE.Mesh(nonIdxSand, new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: beachTex.map,
+        bumpMap: beachTex.bump,
+        bumpScale: 0.14,
+        roughness: 0.90,
+        flatShading: true
+      }));
       sandMesh.receiveShadow = true;
       mapGroup.add(sandMesh);
 
-      // 5.2 Sea water
-      const waterGeo = new THREE.PlaneGeometry(3000, 3000, 40, 40);
+      // Faceted Turquoise-to-Deep-Teal Ocean
+      const waterGeo = new THREE.PlaneGeometry(2400, 2400, 64, 64);
       waterGeo.rotateX(-Math.PI / 2);
-      const waterNonIndexed = waterGeo.toNonIndexed();
-      waterNonIndexed.computeVertexNormals();
-
-      const waterMat = new THREE.MeshPhongMaterial({
-        color: 0x1ea3c8,
-        emissive: 0x073b54,
-        specular: 0x99ebff,
-        shininess: 60,
-        flatShading: true,
+      const wPos = waterGeo.attributes.position;
+      const wCols = [];
+      const cShallow = new THREE.Color(0x4bc3cf);
+      const cDeep = new THREE.Color(0x1f85a8);
+      for (let i = 0; i < wPos.count; i++) {
+        const wx = wPos.getX(i), wz = wPos.getZ(i);
+        wPos.setY(i, Math.sin(wx * 0.06 + wz * 0.05) * 0.16);
+        const dist = Math.min(1, Math.abs(wx) / 70);
+        const col = cShallow.clone().lerp(cDeep, dist);
+        wCols.push(col.r, col.g, col.b);
+      }
+      waterGeo.setAttribute('color', new THREE.Float32BufferAttribute(wCols, 3));
+      const wNonIdx = waterGeo.toNonIndexed();
+      wNonIdx.computeVertexNormals();
+      waterMesh = new THREE.Mesh(wNonIdx, new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        roughness: 0.25,
+        metalness: 0.08,
         transparent: true,
-        opacity: 0.86
-      });
-      waterMesh = new THREE.Mesh(waterNonIndexed, waterMat);
-      waterMesh.position.set(0, 0.0, 0);
+        opacity: 0.88,
+        flatShading: true
+      }));
+      waterMesh.position.y = 0.02;
       mapGroup.add(waterMesh);
 
-      // 5.3 Foam curve
-      const foamPoints = [];
-      const steps = 100;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const z = -93.0 + t * 186.0;
-        foamPoints.push(new THREE.Vector3(getShorelineX(z), 0.14, z));
+      // Double-layered shoreline sea-foam
+      const foamPts = [];
+      for (let i = 0; i <= 110; i++) {
+        const z = -93 + (i / 110) * 186;
+        foamPts.push(new THREE.Vector3(getShorelineX(z) + 0.15, 0.14, z));
       }
-      const northRightX = getShorelineX(93.0);
-      const northLeftX = getLeftShorelineX(93.0);
-      for (let angle = 0; angle <= Math.PI; angle += Math.PI / 10) {
-        const z = 93.0 + Math.sin(angle) * 2.5;
-        const x = northLeftX + (northRightX - northLeftX) * (1.0 - angle / Math.PI);
-        foamPoints.push(new THREE.Vector3(x, 0.14, z));
-      }
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const z = 93.0 - t * 186.0;
-        foamPoints.push(new THREE.Vector3(getLeftShorelineX(z), 0.14, z));
-      }
-      const southRightX = getShorelineX(-93.0);
-      const southLeftX = getLeftShorelineX(-93.0);
-      for (let angle = 0; angle <= Math.PI; angle += Math.PI / 10) {
-        const z = -93.0 - Math.sin(angle) * 2.5;
-        const x = southLeftX + (southRightX - southLeftX) * (angle / Math.PI);
-        foamPoints.push(new THREE.Vector3(x, 0.14, z));
-      }
-      const foamCurve = new THREE.CatmullRomCurve3(foamPoints, true);
-      const foamGeo = new THREE.TubeGeometry(foamCurve, 280, 0.65, 5, true);
-      foamGeo.scale(1, 0.12, 1);
-      const foamMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85 });
-      foamMesh = new THREE.Mesh(foamGeo, foamMat);
+      const foamCurve = new THREE.CatmullRomCurve3(foamPts, false);
+      const foamGeo = new THREE.TubeGeometry(foamCurve, 220, 0.72, 5, false);
+      foamGeo.scale(1, 0.10, 1);
+      foamMesh = new THREE.Mesh(foamGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.88 }));
       mapGroup.add(foamMesh);
 
-      // 5.4 Palm Trees & Rocks Clusters
+      const foamPts2 = foamPts.map((p) => new THREE.Vector3(p.x + 1.5, 0.11, p.z));
+      const foamGeo2 = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(foamPts2, false), 180, 0.42, 4, false);
+      foamGeo2.scale(1, 0.08, 1);
+      foamInnerMesh = new THREE.Mesh(foamGeo2, new THREE.MeshBasicMaterial({ color: 0xe6fbff, transparent: true, opacity: 0.72 }));
+      mapGroup.add(foamInnerMesh);
+
+      // 3 Lush Palm & Granite Boulder Clusters
       MAP_CONFIG_BEACH.palmClusters.forEach((cluster) => {
-        cluster.palms.forEach((p) => {
-          createPalmTree(cluster.x + p.dx, cluster.z + p.dz, p.h, p.lean);
-        });
+        cluster.palms.forEach((p) => createPalmTree(cluster.x + p.dx, cluster.z + p.dz, p.h, p.lean));
         for (let r = 0; r < cluster.rocks; r++) {
-          const rx = cluster.x + (r - 2) * 1.8;
-          const rz = cluster.z + Math.sin(r * 2.1) * 4.2;
-          createRock(rx, rz, 1.8 + (r % 2) * 0.9, 1.3 + (r % 3) * 0.5, 1.7 + (r % 2) * 0.8);
-          createGrassTuft(rx + 1.4, rz + 1.1, 0.95);
+          const rx = cluster.x + (r - 2) * 1.9;
+          const rz = cluster.z + Math.sin(r * 2.1) * 4.4;
+          createRock(rx, rz, 2.0 + (r % 2) * 1.1, 1.5 + (r % 3) * 0.55, 1.9 + (r % 2) * 0.9, 0xbfb19f);
+          createTropicalFern(rx + 1.6, rz + 1.2, 1.05, 0x5c9638);
+          createPebbleCluster(rx + 2.2, rz - 1.2, 4, 0xb8a995, 0.28);
         }
       });
 
-      // Scatter rocks & decor
-      createRock(5.2, -74, 1.5, 1.0, 1.4);
-      createGrassTuft(3.2, -73, 1.0);
-      createGrassTuft(-4.2, -68, 1.1);
-      createGrassTuft(-3.5, -56, 0.9);
-      createRock(-3.0, -52, 0.9, 0.6, 0.8);
-      createGrassTuft(-4.5, -24, 1.0);
-      createGrassTuft(-3.8, 16, 1.0);
-      createRock(-5.0, 80, 1.6, 1.2, 1.5);
-      createGrassTuft(-4.0, 81, 1.0);
-      createRock(-7.0, -82, 1.8, 1.3, 1.6);
-      createGrassTuft(-6.0, -83, 1.0);
-
-      createCloud(-18, 42, 20, 1.4);
-      createCloud(26, 38, 55, 1.8);
-      createCloud(52, 34, 95, 1.1);
-
-      // POI 1: Bottle & Scroll
-      const bottleGroup = new THREE.Group();
-      {
-        const bx = MAP_CONFIG_BEACH.pois[0].x;
-        const bz = MAP_CONFIG_BEACH.pois[0].z;
-        const by = getTerrainHeight(bx, bz);
-        const glassMat = new THREE.MeshPhongMaterial({ color: 0xa6d8d4, transparent: true, opacity: 0.68, shininess: 90, flatShading: true });
-        const bodyMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 1.45, 7), glassMat);
-        bodyMesh.rotation.z = Math.PI / 2;
-        bodyMesh.rotation.y = 0.42;
-        bottleGroup.add(bodyMesh);
-
-        const neckMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.28, 0.45, 7), glassMat);
-        neckMesh.position.set(0.82, 0, -0.36);
-        neckMesh.rotation.z = Math.PI / 2;
-        neckMesh.rotation.y = 0.42;
-        bottleGroup.add(neckMesh);
-
-        const cork = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.2, 6), new THREE.MeshLambertMaterial({ color: 0x8b5a2b, flatShading: true }));
-        cork.position.set(1.02, 0, -0.45);
-        cork.rotation.z = Math.PI / 2;
-        cork.rotation.y = 0.42;
-        bottleGroup.add(cork);
-
-        const scroll = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 1.1, 7), new THREE.MeshLambertMaterial({ color: 0xebd5b3, flatShading: true }));
-        scroll.position.set(0.35, -0.08, 0.55);
-        scroll.rotation.z = Math.PI / 2;
-        scroll.rotation.y = -0.35;
-        bottleGroup.add(scroll);
-
-        bottleGroup.position.set(bx, by + 0.22, bz);
-        mapGroup.add(bottleGroup);
+      // Rich Beach Environmental Decor (pebbles, dune grass, ferns, driftwood, seashells)
+      for (let dz = -78; dz <= 80; dz += 11) {
+        const px = -5.5 + (seededRandom(dz * 1.7) - 0.5) * 6.5;
+        createPebbleCluster(px, dz, 4, 0xc4b39c, 0.24);
+        if (seededRandom(dz * 2.3) > 0.35) {
+          createGrassTuft(-7.5 - seededRandom(dz) * 4.0, dz + 2.0, 0.85, 0x6ea043);
+        }
+        if (seededRandom(dz * 3.1) > 0.55) {
+          createTropicalFern(-6.8 - seededRandom(dz + 5) * 3.5, dz - 2.0, 0.78, 0x5c9638);
+        }
       }
+      // Driftwood logs on the sand
+      const driftMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#a68e74', '#6e5c48'), roughness: 0.92 });
+      [[-4.8, -42, 0.45], [-3.2, 10, -0.6], [-4.5, 62, 0.25]].forEach(([dx, dz, rot]) => {
+        const log = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.20, 2.4, 6), driftMat);
+        log.rotation.z = Math.PI / 2;
+        log.rotation.y = rot;
+        log.position.set(dx, getTerrainHeight(dx, dz) + 0.12, dz);
+        log.castShadow = true;
+        mapGroup.add(log);
+      });
 
-      // POI 2: Hologram Glowing figure inside rocks
-      const hologramGroup = new THREE.Group();
-      {
-        const hx = MAP_CONFIG_BEACH.pois[1].x;
-        const hz = MAP_CONFIG_BEACH.pois[1].z;
+      createRock(4.2, -74, 1.6, 1.1, 1.5, 0xb8aa98);
+      createTropicalFern(2.2, -72, 0.95);
+      createRock(-5.8, 82, 1.7, 1.2, 1.6, 0xb8aa98);
 
-        createRock(hx - 2.2, hz + 1.8, 3.6, 3.2, 3.4, 0xb8a99a);
-        createRock(hx + 1.8, hz - 2.0, 2.5, 2.2, 2.4, 0xa8998a);
-        createRock(hx - 1.2, hz - 2.6, 1.9, 1.5, 1.8, 0xc2b3a3);
-        createRock(hx + 3.2, hz + 1.5, 1.5, 1.2, 1.5, 0x9e8f80);
-        createRock(hx + 3.8, hz - 3.5, 1.2, 0.9, 1.2, 0x9e8f80);
+      createCloud(-18, 44, 18, 1.4);
+      createCloud(28, 39, 58, 1.8);
+      createCloud(48, 36, -42, 1.3);
 
-        const holoMat = new THREE.MeshBasicMaterial({ color: 0xb5f2ff, transparent: true, opacity: 0.82 });
-        const holoChar = new THREE.Group();
-        const head = new THREE.Mesh(new THREE.DodecahedronGeometry(0.32, 0), holoMat);
-        head.position.y = 2.65;
-        holoChar.add(head);
+      // POI 1: Bottle + Cork + Parchment Note (angled toward player!)
+      createBottleAndLetter(MAP_CONFIG_BEACH.pois[0].x, MAP_CONFIG_BEACH.pois[0].z);
 
-        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 1.15, 6), holoMat);
-        torso.position.y = 1.8;
-        holoChar.add(torso);
+      // POI 2: Foreground Water Boulder Cove + Glowing Spirit NPC
+      // Placed cleanly along the water's edge with a single unified smooth collider so player can NEVER get trapped!
+      const hx = MAP_CONFIG_BEACH.pois[1].x;
+      const hz = MAP_CONFIG_BEACH.pois[1].z;
+      createRock(hx + 0.6, hz + 1.2, 3.6, 3.4, 3.4, 0xc3b4a2, false, 0.25);
+      createRock(hx + 3.4, hz - 2.2, 2.2, 1.8, 2.1, 0xb3a492, false, 0.15);
+      createRock(hx + 0.4, hz - 3.2, 1.7, 1.4, 1.6, 0xc8b9a7, false, 0.20);
+      createRock(hx + 4.4, hz + 2.4, 1.4, 1.1, 1.4, 0xa89988, false, 0.10);
+      createRock(hx + 5.2, hz - 0.4, 1.2, 0.9, 1.2, 0xa89988, false, 0.08);
+      createPebbleCluster(hx - 2.2, hz - 1.5, 5, 0xbdb09e, 0.26);
 
-        const legL = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.11, 1.1, 5), holoMat);
-        legL.position.set(-0.16, 0.65, 0);
-        holoChar.add(legL);
+      // Single clean smooth convex collider around the boulder cove (no concave pocket to get stuck in!)
+      ROCK_OBSTACLES.push({ x: hx + 1.4, z: hz + 0.4, radius: 4.4 });
 
-        const legR = legL.clone();
-        legR.position.x = 0.16;
-        holoChar.add(legR);
-
-        const glowLight = new THREE.PointLight(0x5ce1ff, 1.8, 14);
-        glowLight.position.set(0, 2.0, 0);
-        holoChar.add(glowLight);
-        
-        holoChar.position.set(-1.6, 0, -1.0);
-        hologramGroup.add(holoChar);
-
-        const hy = getTerrainHeight(hx, hz);
-        hologramGroup.position.set(hx, hy, hz);
-        mapGroup.add(hologramGroup);
-      }
+      animatedSpirit = createGlowingSpirit();
+      animatedSpirit.position.set(hx - 1.4, Math.max(0.22, getTerrainHeight(hx - 1.4, hz - 0.8)), hz - 0.8);
+      // Face the approaching player (-Z and slightly inland -X)!
+      animatedSpirit.rotation.y = Math.PI + 0.42;
+      mapGroup.add(animatedSpirit);
     }
 
     // ============================================================================
-    // 6. MAP 2: AUTUMN FOREST BUILDER (ตรงตามภาพอ้างอิงที่เพิ่งอัปโหลดมาล่าสุด)
+    // 9. CHAPTER 2: AUTUMN FOREST (Towering Golden Tree, Denser Varied Trees, High-Detail Ground)
     // ============================================================================
-    function createForestTree(x, z, leafColorHex) {
+    function createAutumnTree(x, z, palette = 'crimson', scale = 1.0, trunkHMult = 1.0) {
       const group = new THREE.Group();
-      const trunkMat = new THREE.MeshLambertMaterial({ color: 0x54361e, flatShading: true });
-      const foliageMat = new THREE.MeshLambertMaterial({ color: leafColorHex, flatShading: true });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4a301e, roughness: 0.92, flatShading: true });
+      const cols = palette === 'crimson' ? [0x9e242b, 0xb83234, 0x7d1a22] : [0xe09f2d, 0xeca935, 0xc9821e];
 
-      // Trunk
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.42, 4.4, 5), trunkMat);
-      trunk.position.y = 2.2;
+      const tH = 3.8 * scale * trunkHMult;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.42 * scale, tH, 7), trunkMat);
+      trunk.position.y = tH / 2;
+      trunk.rotation.z = (seededRandom(x) - 0.5) * 0.14;
       trunk.castShadow = true;
       group.add(trunk);
 
-      // Low-poly layered conical foliage
-      for (let j = 0; j < 3; j++) {
-        const leafGeo = new THREE.DodecahedronGeometry(1.55 - j * 0.35, 0);
-        const leafMesh = new THREE.Mesh(leafGeo, foliageMat);
-        leafMesh.position.y = 3.5 + j * 1.25;
-        leafMesh.castShadow = true;
-        group.add(leafMesh);
+      const branchL = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * scale, 0.17 * scale, 1.7 * scale, 5), trunkMat);
+      branchL.position.set(-0.52 * scale, tH * 0.84, 0.2 * scale);
+      branchL.rotation.z = 0.62;
+      const branchR = new THREE.Mesh(new THREE.CylinderGeometry(0.09 * scale, 0.17 * scale, 1.5 * scale, 5), trunkMat);
+      branchR.position.set(0.52 * scale, tH * 0.80, -0.2 * scale);
+      branchR.rotation.z = -0.58;
+      group.add(branchL, branchR);
+
+      const clumps = [
+        [0, tH + 0.85 * scale, 0, 1.75],
+        [-1.15 * scale, tH + 0.30 * scale, 0.45 * scale, 1.25],
+        [1.1 * scale, tH + 0.20 * scale, -0.4 * scale, 1.2],
+        [0.15 * scale, tH + 1.65 * scale, -0.2 * scale, 1.15]
+      ];
+      clumps.forEach(([cx, cy, cz, r], idx) => {
+        const mat = new THREE.MeshStandardMaterial({ color: cols[idx % cols.length], roughness: 0.84, flatShading: true });
+        const mesh = new THREE.Mesh(createSculptedRockGeo(x + idx * 3.1, 1), mat);
+        mesh.scale.setScalar(r * scale);
+        mesh.position.set(cx, cy, cz);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        group.add(mesh);
+      });
+
+      group.position.set(x, getForestTerrainHeight(x, z) - 0.12, z);
+      group.rotation.y = seededRandom(x + z) * Math.PI * 2;
+      mapGroup.add(group);
+      ROCK_OBSTACLES.push({ x, z, radius: 0.95 * scale });
+    }
+
+    function createForestLantern(x, z, onPost = false, rotY = 0) {
+      const y = getForestTerrainHeight(x, z);
+      const lg = new THREE.Group();
+      lg.position.set(x, y, z);
+      lg.rotation.y = rotY;
+      const darkMetal = new THREE.MeshStandardMaterial({ color: 0x2d241e, roughness: 0.7, metalness: 0.4 });
+      const glowMat = new THREE.MeshBasicMaterial({ color: 0xffdf7a });
+
+      if (onPost) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.9, 6), new THREE.MeshStandardMaterial({ color: 0x4d3220, roughness: 0.9 }));
+        post.position.y = 0.95;
+        const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6, 5), new THREE.MeshStandardMaterial({ color: 0x4d3220, roughness: 0.9 }));
+        arm.rotation.z = Math.PI / 2;
+        arm.position.set(0.24, 1.82, 0);
+        lg.add(post, arm);
       }
 
-      const y = getForestTerrainHeight(x, z);
-      group.position.set(x, y - 0.1, z);
-      mapGroup.add(group);
+      const ly = onPost ? 1.56 : 0.24;
+      const lx = onPost ? 0.48 : 0;
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.08, 6), darkMetal);
+      base.position.set(lx, ly - 0.16, 0);
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.28, 6), glowMat);
+      glass.position.set(lx, ly, 0);
+      const cap = new THREE.Mesh(new THREE.ConeGeometry(0.20, 0.14, 6), darkMetal);
+      cap.position.set(lx, ly + 0.19, 0);
+      lg.add(base, glass, cap);
 
-      ROCK_OBSTACLES.push({ x: x, z: z, radius: 1.15 });
+      const light = new THREE.PointLight(0xff9b38, 2.8, 16);
+      light.position.set(lx, ly + 0.2, 0);
+      lg.add(light);
+
+      mapGroup.add(lg);
+    }
+
+    // Majestic Towering Golden Dead Tree (Distinctive Landmark in Chapter 2!)
+    function createGrandGoldenDeadTree() {
+      const deadGroup = new THREE.Group();
+      const goldWood = new THREE.MeshStandardMaterial({
+        color: 0xf4c542,
+        emissive: 0x7a4f0a,
+        emissiveIntensity: 0.32,
+        roughness: 0.52,
+        metalness: 0.34,
+        flatShading: true
+      });
+      const goldTipMat = new THREE.MeshStandardMaterial({
+        color: 0xffe07d,
+        emissive: 0xa67318,
+        emissiveIntensity: 0.40,
+        roughness: 0.45,
+        metalness: 0.38,
+        flatShading: true
+      });
+
+      // Tall sculpted curved multi-segment golden trunk (~12m total height — towering above surrounding trees!)
+      const trunkPts = [
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(-0.35, 2.6, 0.15),
+        new THREE.Vector3(0.32, 5.4, -0.12),
+        new THREE.Vector3(-0.15, 7.8, 0.10)
+      ];
+      for (let i = 0; i < trunkPts.length - 1; i++) {
+        const a = trunkPts[i], b = trunkPts[i + 1];
+        const segLen = a.distanceTo(b);
+        const rBot = 1.05 - i * 0.24;
+        const rTop = 0.80 - i * 0.20;
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, segLen * 1.08, 8), goldWood);
+        cyl.position.copy(a).lerp(b, 0.5);
+        cyl.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+        deadGroup.add(cyl);
+      }
+
+      // Dramatic gripping roots spreading into the earth (leaving front -Z sector completely open for the ragdoll!)
+      [0.35, 1.35, 2.35, 3.35, 5.85].forEach((ang, idx) => {
+        const curve = new THREE.CatmullRomCurve3([
+          new THREE.Vector3(Math.cos(ang) * 0.45, 1.3, Math.sin(ang) * 0.45),
+          new THREE.Vector3(Math.cos(ang) * 1.45, 0.45, Math.sin(ang) * 1.45),
+          new THREE.Vector3(Math.cos(ang) * 2.45, -0.15, Math.sin(ang) * 2.45)
+        ]);
+        const rMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.23 - (idx % 2) * 0.04, 6, false), goldWood);
+        deadGroup.add(rMesh);
+      });
+
+      // Sweeping curved gnarled golden boughs + forked upper branches reaching 12m+
+      const boughCurves = [
+        [[0, 6.2, 0], [-1.8, 8.2, 0.8], [-3.8, 9.8, 1.5], [-4.8, 11.4, 1.8]],
+        [[0, 6.6, 0], [1.9, 8.5, -0.7], [3.9, 10.2, -1.3], [5.0, 11.8, -1.6]],
+        [[-0.1, 7.2, 0.1], [-0.8, 9.4, -1.6], [-1.6, 11.2, -3.2], [-2.2, 12.6, -4.0]],
+        [[0.1, 7.0, 0.1], [0.9, 9.2, 1.7], [1.9, 10.9, 3.3], [2.4, 12.2, 4.1]],
+        [[-0.1, 7.6, 0], [0.2, 9.8, 0.2], [-0.4, 11.8, -0.3], [0.3, 13.4, 0.2]],
+        [[0.0, 5.2, 0.0], [-1.9, 6.5, -1.2], [-3.4, 7.6, -2.0]],
+        [[0.0, 5.5, 0.0], [2.1, 6.8, 1.1], [3.6, 7.9, 1.9]]
+      ];
+
+      boughCurves.forEach((pts, idx) => {
+        const vecs = pts.map(([px, py, pz]) => new THREE.Vector3(px, py, pz));
+        const curve = new THREE.CatmullRomCurve3(vecs);
+        const radius = idx < 5 ? 0.22 : 0.16;
+        const bough = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, radius, 6, false), idx < 5 ? goldWood : goldTipMat);
+        deadGroup.add(bough);
+
+        // Secondary fork twig
+        const mid = curve.getPoint(0.58);
+        const end = curve.getPoint(1.0);
+        const forkEnd = mid.clone().add(new THREE.Vector3((idx % 2 === 0 ? 1 : -1) * 1.3, 1.8, (idx % 3 - 1) * 1.1));
+        const forkCurve = new THREE.CatmullRomCurve3([mid, mid.clone().lerp(forkEnd, 0.5).add(new THREE.Vector3(0, 0.4, 0)), forkEnd]);
+        const fork = new THREE.Mesh(new THREE.TubeGeometry(forkCurve, 7, 0.09, 5, false), goldTipMat);
+        deadGroup.add(fork);
+
+        // Delicate glowing golden leaf/ember motes at branch tips
+        const tipGlow = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), goldTipMat);
+        tipGlow.position.copy(end);
+        deadGroup.add(tipGlow);
+      });
+
+      // Warm radiant golden halo light making it unmistakably distinctive
+      const goldenAura = new THREE.PointLight(0xffd257, 3.2, 22);
+      goldenAura.position.set(0, 6.5, -1.0);
+      deadGroup.add(goldenAura);
+
+      deadGroup.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      return deadGroup;
     }
 
     function buildForestMap() {
-      // 6.1 Terrain Forest Floor Plane (High-Resolution Walkable Path)
-      const segX = 44;
-      const segZ = 120;
+      const segX = 76, segZ = 190;
       const floorGeo = new THREE.PlaneGeometry(MAP_CONFIG_FOREST.width, MAP_CONFIG_FOREST.length, segX, segZ);
       floorGeo.rotateX(-Math.PI / 2);
 
       const pos = floorGeo.attributes.position;
       const colors = [];
-      const cPath = new THREE.Color(0x8a4f32);      // สีทางเดินแดงอมน้ำตาลเข้มดั้งเดิม (Terracotta red-brown)
-      const cSoil = new THREE.Color(0x382212);      // ดินแดงเข้มป่าสน
-      const cMoss = new THREE.Color(0x423821);      // มอสเปียกชื้นข้างทาง
-      const cRedFloor = new THREE.Color(0x732014);  // ดินปูใบไม้แดงฤดูใบไม้ร่วง
-      const cMountainOrange = new THREE.Color(0xd97706); // หุบเขาส้มทองระยะไกล
+      const cPath = new THREE.Color(0x9e7d5b);
+      const cPathEdge = new THREE.Color(0x6e533c);
+      const cSoil = new THREE.Color(0x3f2a1d);
+      const cMoss = new THREE.Color(0x4f432b);
+      const cRedLeaves = new THREE.Color(0x6e2720);
 
       for (let i = 0; i < pos.count; i++) {
-        let vx = pos.getX(i);
-        const vz = pos.getZ(i);
-
-        // Taper ends of the walkable high-res mesh
-        const absZ = Math.abs(vz);
-        const taperStart = 55.0;
-        const maxZ = 95.0;
-        if (absZ > taperStart) {
-          const factor = (absZ - taperStart) / (maxZ - taperStart);
-          const scale = Math.cos(factor * Math.PI / 2);
-          const centerX = 0.0;
-          vx = centerX + (vx - centerX) * scale;
-          pos.setX(i, vx);
-        }
-
-        const vy = getForestTerrainHeight(vx, vz);
-        pos.setY(i, vy);
+        const vx = pos.getX(i), vz = pos.getZ(i);
+        pos.setY(i, getForestTerrainHeight(vx, vz));
 
         const pathX = getPathX(vz);
         let dist = Math.abs(vx - pathX);
-        
-        // ทางแยกกากบาทช่วงเริ่มต้นแผนที่ 2 (Z < -35) แยกซ้ายขวาตามรูปถ่ายอ้างอิงใหม่ล่าสุด
-        if (vz < -35) {
-          const distStraight = Math.abs(vx - pathX);
-          const distToJunctionZ = Math.abs(vz - (-56));
-          
-          let distHorizontal = 999;
-          if (vx >= -14 && vx <= 14) {
-            distHorizontal = distToJunctionZ;
-          }
-          dist = Math.min(distStraight, distHorizontal);
+        // Long, crisp, unmistakable crossroad extending far out to both sides at Z = -56
+        if (vx >= -36 && vx <= 36) {
+          const forkZ = -56 + Math.sin(vx * 0.08) * 1.4;
+          const distFork = Math.abs(vz - forkZ);
+          dist = Math.min(dist, distFork);
         }
 
+        // Crisp dirt road with clean organic borders so the fork is unmistakable from all views
+        const leafNoise = Math.sin(vx * 0.25 + vz * 0.18) * 0.5 + Math.cos(vx * 0.42 - vz * 0.31) * 0.5;
         let col;
-        if (dist < 3.2) {
-          col = cPath; // สีแดงผสมน้ำตาลเข้มสำหรับแนวทางเดินหลัก
-        } else if (dist < 6.8) {
-          col = cMoss;
-        } else if (Math.sin(vx * 0.4) * Math.cos(vz * 0.4) > 0.08) {
-          col = cRedFloor;
+        if (dist < 2.4) {
+          col = cPath.clone();
+        } else if (dist < 3.6) {
+          const t = (dist - 2.4) / 1.2;
+          col = cPath.clone().lerp(cPathEdge, t);
         } else {
-          col = cSoil;
+          const baseGround = leafNoise > 0.10 ? cRedLeaves.clone().lerp(cSoil, 0.30) : cSoil.clone().lerp(cMoss, 0.42);
+          const edgeBlend = Math.min(1, (dist - 3.6) / 2.0);
+          col = cPathEdge.clone().lerp(baseGround, edgeBlend);
         }
+
+        col.offsetHSL(0, 0, (seededRandom(i * 1.9) - 0.5) * 0.035);
         colors.push(col.r, col.g, col.b);
       }
 
       floorGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      const nonIndexedFloor = floorGeo.toNonIndexed();
-      nonIndexedFloor.computeVertexNormals();
-
-      const floorMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-      const floorMesh = new THREE.Mesh(nonIndexedFloor, floorMat);
+      const nonIdx = floorGeo.toNonIndexed();
+      nonIdx.computeVertexNormals();
+      const forestTex = getGroundDetailTexture('forest');
+      const floorMesh = new THREE.Mesh(nonIdx, new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: forestTex.map,
+        bumpMap: forestTex.bump,
+        bumpScale: 0.18,
+        roughness: 0.92,
+        flatShading: true
+      }));
       floorMesh.receiveShadow = true;
       mapGroup.add(floorMesh);
 
-      // 6.2 Terrain Forest Distant Endless Mountains Plane (Low-Resolution Background)
-      const mSegX = 60;
-      const mSegZ = 60;
-      const mGeo = new THREE.PlaneGeometry(3000, 3000, mSegX, mSegZ);
+      // Distant autumn mountains cleanly outside the playable forest (zero clipping!)
+      const mGeo = new THREE.PlaneGeometry(2400, 2400, 72, 72);
       mGeo.rotateX(-Math.PI / 2);
-
       const mPos = mGeo.attributes.position;
-      const mColors = [];
-
+      const mCols = [];
       for (let i = 0; i < mPos.count; i++) {
-        const vx = mPos.getX(i);
-        const vz = mPos.getZ(i);
+        const vx = mPos.getX(i), vz = mPos.getZ(i);
+        mPos.setY(i, getDistantMountainHeight(vx, vz, 68, 128));
+        const n = Math.sin(vx * 0.03) * Math.cos(vz * 0.03);
+        const col = n > 0.25 ? cRedLeaves : (n < -0.25 ? new THREE.Color(0x8c501c) : cSoil);
+        mCols.push(col.r, col.g, col.b);
+      }
+      mGeo.setAttribute('color', new THREE.Float32BufferAttribute(mCols, 3));
+      const mNonIdx = mGeo.toNonIndexed();
+      mNonIdx.computeVertexNormals();
+      mapGroup.add(new THREE.Mesh(mNonIdx, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, flatShading: true })));
 
-        const absX = Math.abs(vx);
-        const absZ = Math.abs(vz);
+      // DENSER Autumn Trees with widely varied heights (inner row + dense outer forest row, keeping the extended fork road at Z=-56 open!)
+      for (let z = -84; z <= 84; z += 7.5) {
+        const inForkCorridor = (z >= -62 && z <= -50);
+        const spread = z < -38 ? 10.5 : 8.2;
+        const lx = getPathX(z) - spread - seededRandom(z * 2.1) * 3.8;
+        const rx = getPathX(z) + spread + seededRandom(z * 3.3) * 3.8;
 
-        let vy;
-        if (absX <= 110 && absZ <= 140) {
-          // ยุบศูนย์กลางแผ่นหลังลงใต้ระดับการเล่นเพื่อไม่ให้เกิด z-fighting และป้องกันไม่ให้ตีนเขากินแผ่นดินเล่นหลัก
-          vy = -2.0;
-        } else {
-          vy = getForestMountainHeight(vx, vz);
+        const scaleL = 0.72 + seededRandom(z * 4.7) * 0.85;
+        const trunkL = 0.82 + seededRandom(z * 5.9) * 0.68;
+        const scaleR = 0.74 + seededRandom(z * 6.3) * 0.88;
+        const trunkR = 0.80 + seededRandom(z * 7.1) * 0.72;
+
+        if (!inForkCorridor && !(z > 4 && z < 24 && lx < -3.5)) {
+          createAutumnTree(lx, z, seededRandom(z + 1) > 0.45 ? 'crimson' : 'amber', scaleL, trunkL);
         }
-        mPos.setY(i, vy);
-
-        // ลงสีเทือกเขาด้านนอกด้วยลายใบไม้แดงสลับทองและสีดินเข้ม
-        const noise = Math.sin(vx * 0.03) * Math.cos(vz * 0.03);
-        let col;
-        if (noise > 0.3) {
-          col = cRedFloor;
-        } else if (noise < -0.3) {
-          col = cMountainOrange;
-        } else {
-          col = cSoil;
-        }
-        mColors.push(col.r, col.g, col.b);
-      }
-
-      mGeo.setAttribute('color', new THREE.Float32BufferAttribute(mColors, 3));
-      const mNonIndexed = mGeo.toNonIndexed();
-      mNonIndexed.computeVertexNormals();
-
-      const mMesh = new THREE.Mesh(mNonIndexed, floorMat);
-      mMesh.receiveShadow = true;
-      mapGroup.add(mMesh);
-
-      // 6.3 ย้ายบึงน้ำเปียกปอนออกไป โดยให้เหลือผืนแผ่นดินป่าสนกว้างขวางล้อมรอบอย่างสมบูรณ์แบบ
-      // (ไม่มีแผ่นน้ำสีดำลอยตัดขอบโลกอีกต่อไป)
-      const foamPoints = [];
-      const steps = 100;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const z = -93.0 + t * 186.0;
-        foamPoints.push(new THREE.Vector3(getForestRightShoreX(z), 0.12, z));
-      }
-      for (let angle = 0; angle <= Math.PI; angle += Math.PI / 10) {
-        const z = 93.0 + Math.sin(angle) * 2.5;
-        const x = getForestLeftShoreX(93.0) + (getForestRightShoreX(93.0) - getForestLeftShoreX(93.0)) * (1.0 - angle / Math.PI);
-        foamPoints.push(new THREE.Vector3(x, 0.12, z));
-      }
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const z = 93.0 - t * 186.0;
-        foamPoints.push(new THREE.Vector3(getForestLeftShoreX(z), 0.12, z));
-      }
-      for (let angle = 0; angle <= Math.PI; angle += Math.PI / 10) {
-        const z = -93.0 - Math.sin(angle) * 2.5;
-        const x = getForestLeftShoreX(-93.0) + (getForestRightShoreX(-93.0) - getForestLeftShoreX(-93.0)) * (angle / Math.PI);
-        foamPoints.push(new THREE.Vector3(x, 0.12, z));
-      }
-      const foamCurve = new THREE.CatmullRomCurve3(foamPoints, true);
-      const foamGeo = new THREE.TubeGeometry(foamCurve, 280, 0.55, 4, true);
-      foamGeo.scale(1, 0.12, 1);
-      const foamMat = new THREE.MeshBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.65 });
-      foamMesh = new THREE.Mesh(foamGeo, foamMat);
-      mapGroup.add(foamMesh);
-
-      // 6.3 Procedural trees (Crimson red & Amber yellow matching reference)
-      for (let z = -80; z <= 80; z += 13) {
-        let lx, rx;
-        if (z < -35) {
-          // เลื่อนตำแหน่งต้นไม้ให้ออกไปด้านข้างลึกขึ้น เพื่อหลีกเลี่ยงการสปอว์นทับทางแยกซ้ายและขวาตัวใหม่!
-          lx = getPathX(z) - 13.5 - Math.random() * 4.0;
-          rx = getPathX(z) + 13.5 + Math.random() * 4.0;
-        } else {
-          lx = getPathX(z) - 9.5 - Math.random() * 5.0;
-          rx = getPathX(z) + 9.5 + Math.random() * 5.0;
+        if (!inForkCorridor && !(z > 44 && z < 64 && rx > 0.5)) {
+          createAutumnTree(rx, z, seededRandom(z + 5) > 0.45 ? 'crimson' : 'amber', scaleR, trunkR);
         }
 
-        const colorL = Math.random() > 0.4 ? 0x991b1b : 0xd97706; // Red vs. Yellow/Amber
-        createForestTree(lx, z, colorL);
-
-        const colorR = Math.random() > 0.4 ? 0x991b1b : 0xd97706;
-        createForestTree(rx, z, colorR);
+        // Second denser outer woodland row for rich depth
+        if (!inForkCorridor && Math.floor(z) % 2 === 0) {
+          const lx2 = getPathX(z) - spread - 6.5 - seededRandom(z * 8.1) * 5.5;
+          const rx2 = getPathX(z) + spread + 6.5 + seededRandom(z * 9.2) * 5.5;
+          createAutumnTree(lx2, z + 3.0, seededRandom(z + 9) > 0.5 ? 'crimson' : 'amber', 0.88 + seededRandom(z * 3) * 0.78, 0.9 + seededRandom(z) * 0.65);
+          createAutumnTree(rx2, z - 2.5, seededRandom(z + 11) > 0.5 ? 'amber' : 'crimson', 0.86 + seededRandom(z * 5) * 0.80, 0.9 + seededRandom(z + 2) * 0.65);
+        }
       }
 
-      // สร้างต้นไม้พิเศษสีแดงมีกระดิ่งทองคำแขวนอยู่ตรงทางแยกซ้าย (Golden Bell Autumn Tree at Left Fork, Z = -56)
+      // Flanking trees lining BOTH sides of the extended crossroad at Z = -56 so the fork reads clearly!
+      [-28, -21, -14, 14, 21, 28].forEach((fx, idx) => {
+        const forkZ = -56 + Math.sin(fx * 0.08) * 1.4;
+        createAutumnTree(fx, forkZ - 6.2, idx % 2 === 0 ? 'amber' : 'crimson', 0.85 + seededRandom(fx) * 0.65, 0.9 + seededRandom(fx + 2) * 0.5);
+        createAutumnTree(fx, forkZ + 6.2, idx % 2 === 0 ? 'crimson' : 'amber', 0.88 + seededRandom(fx + 4) * 0.65, 0.9 + seededRandom(fx + 6) * 0.5);
+      });
+
+      // Rich Forest Floor Decor: rocks, pebbles, fallen leaves, red/amber bushes, grass tufts, rustic fences
+      for (let z = -78; z <= 78; z += 11) {
+        const px = getPathX(z);
+        const inFork = (z >= -62 && z <= -50);
+        if (!inFork && Math.abs(z - 54) > 10) createRock(px + 5.6 + seededRandom(z) * 1.4, z + 1.5, 1.4, 1.0, 1.3, 0x7b7d82);
+        if (!inFork && Math.abs(z - 14) > 10) createRock(px - 5.4 - seededRandom(z + 2) * 1.4, z - 1.8, 1.3, 0.95, 1.25, 0x7b7d82);
+
+        if (!inFork) {
+          createGrassTuft(px - 4.2, z + 1.0, 0.95, 0xa32a29);
+          createGrassTuft(px + 4.3, z - 1.5, 0.90, 0x8f2424);
+          createShrubBush(px - 5.8, z + 3.2, 0.9 + seededRandom(z) * 0.5, seededRandom(z) > 0.5 ? 0x7a2124 : 0x6b3d1e);
+          createShrubBush(px + 5.9, z - 3.0, 0.85 + seededRandom(z + 3) * 0.5, seededRandom(z + 1) > 0.5 ? 0x8a2926 : 0x5c361d);
+        }
+        createPebbleCluster(px + (seededRandom(z * 2) - 0.5) * 6.5, z + 0.5, 5, 0x6e655e, 0.24);
+        createFallenLeafPatch(px + (seededRandom(z * 3) - 0.5) * 5.0, z, 8);
+      }
+
+      // Rustic wooden fence sections near the path & cabin
+      createRusticFence(getPathX(-42) + 4.4, -42, Math.PI / 2 - 0.2, 3, 0x543824);
+      createRusticFence(getPathX(2) - 4.6, 2, Math.PI / 2 + 0.15, 3, 0x543824);
+      createRusticFence(getPathX(32) + 4.6, 32, Math.PI / 2 - 0.15, 3, 0x543824);
+
+      // POI 1: Crimson Tree with Aged Bronze Hanging Bell
       {
-        const bz = -56;
-        const bx = getPathX(bz) - 8.5; // ขอบทางแยกซ้าย
+        const bx = MAP_CONFIG_FOREST.pois[0].x;
+        const bz = MAP_CONFIG_FOREST.pois[0].z;
         const by = getForestTerrainHeight(bx, bz);
+        const bellTree = new THREE.Group();
+        bellTree.position.set(bx, by, bz);
 
-        const bellTreeGroup = new THREE.Group();
-        bellTreeGroup.position.set(bx, by, bz);
-
-        const trunkMat = new THREE.MeshLambertMaterial({ color: 0x54361e, flatShading: true });
-        const foliageMat = new THREE.MeshLambertMaterial({ color: 0x991b1b, flatShading: true }); // สีแดงแครนเบอร์รี่ต้นฉบับ
-
-        // Trunk
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.38, 4.0, 5), trunkMat);
-        trunk.position.y = 2.0;
+        const tMat = new THREE.MeshStandardMaterial({ color: 0x452c1c, roughness: 0.92, flatShading: true });
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.44, 4.4, 7), tMat);
+        trunk.position.y = 2.2;
         trunk.castShadow = true;
-        bellTreeGroup.add(trunk);
+        bellTree.add(trunk);
 
-        // Foliage layers
-        for (let j = 0; j < 3; j++) {
-          const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4 - j * 0.3, 0), foliageMat);
-          leaves.position.y = 3.2 + j * 1.1;
-          leaves.castShadow = true;
-          bellTreeGroup.add(leaves);
-        }
-
-        // Horizontal branch pointing right (+X) to hang the bell
-        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.6, 5), trunkMat);
-        branch.position.set(0.8, 2.8, 0);
-        branch.rotation.z = -Math.PI / 2;
-        branch.castShadow = true;
-        bellTreeGroup.add(branch);
-
-        // Golden Bell - ปรับปรุงตัวกระดิ่งทองคำให้สเกลลงเล็กน้อยตามสัดส่วนที่พอดีและสวยงาม (ลดจากขนาดยักษ์ลง 30%)
-        const bellGroup = new THREE.Group();
-        bellGroup.position.set(1.5, 2.3, 0); // hanging from the branch tip
-
-        const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, flatShading: true }); // สีทองสว่างใส
-        const darkGoldMat = new THREE.MeshLambertMaterial({ color: 0xd97706, flatShading: true }); // ทองแดงเข้มขุมทรัพย์
-
-        // 1. หูแขวนห่วงกลมด้านบนประภาคารกระดิ่ง (Top Hook)
-        const hook = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.03, 5, 8), goldMat);
-        hook.position.y = 0.35;
-        hook.rotation.y = Math.PI / 4;
-        bellGroup.add(hook);
-
-        // 2. คอระฆังส่วนบน (Neck Segment)
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.19, 0.24, 6), goldMat);
-        neck.position.y = 0.21;
-        neck.castShadow = true;
-        bellGroup.add(neck);
-
-        // 3. ตัวระฆังหลักทรงเหลี่ยมบานออก (Main Bell Body)
-        const body = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.40, 0.45, 6), goldMat);
-        body.position.y = -0.14;
-        body.castShadow = true;
-        bellGroup.add(body);
-
-        // 4. ขอบระฆังส่วนบานล่างสุด (Flared Rim Segment)
-        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.40, 0.50, 0.17, 6), goldMat);
-        rim.position.y = -0.45;
-        rim.castShadow = true;
-        bellGroup.add(rim);
-
-        // 5. ลิ่มตีระฆังขนาดใหญ่ห้อยยื่นลงมา (Large Clapper)
-        const clapperStem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.55, 4), darkGoldMat);
-        clapperStem.position.y = -0.35;
-        clapperStem.castShadow = true;
-        const clapperBall = new THREE.Mesh(new THREE.SphereGeometry(0.09, 5, 5), darkGoldMat);
-        clapperBall.position.y = -0.63; // ห้อยพ้นขอบระฆังออกมาให้มองเห็นเด่นชัดดั่งในรูปภาพอ้างอิง
-        clapperBall.castShadow = true;
-        bellGroup.add(clapperStem, clapperBall);
-
-        // Small warm light to highlight the bell
-        const bellLight = new THREE.PointLight(0xfacc15, 2.0, 8);
-        bellLight.position.set(0, -0.4, 0);
-        bellGroup.add(bellLight);
-
-        bellTreeGroup.add(bellGroup);
-        mapGroup.add(bellTreeGroup);
-
-        ROCK_OBSTACLES.push({ x: bx, z: bz, radius: 1.1 });
-      }
-
-      // ปลูกกลุ่มโขดหินและต้นไม้กั้นฝั่งสุดทางแยกซ้ายและขวา เพื่อไม่ให้ผู้เล่นเดินออกนอกแผนที่ไกลเกินไป (แต่ยังเดินสำรวจสั้นๆ ได้)
-      createRock(-11, -55, 4, 1.8, 1.4, 0x64748b);
-      createRock(-12.5, -57.5, 5, 2.2, 1.8, 0x475569);
-      createRock(11, -55, 4, 1.8, 1.4, 0x64748b);
-      createRock(12.5, -57.5, 5, 2.2, 1.8, 0x475569);
-
-      // วางเสาไฟตะเกียงไม้แบบชนบทดั้งเดิมที่หัวโค้งทางแยก (Rustic Wood Lantern Post at Corner)
-      {
-        const lx = -4.2;
-        const lz = -61;
-        const ly = getForestTerrainHeight(lx, lz);
-        const lGroup = new THREE.Group();
-        lGroup.position.set(lx, ly, lz);
-
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 1.8, 5), new THREE.MeshLambertMaterial({ color: 0x54361e }));
-        post.position.y = 0.9;
-        post.castShadow = true;
-        lGroup.add(post);
-
-        const hanger = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.65, 4), new THREE.MeshLambertMaterial({ color: 0x54361e }));
-        hanger.position.set(0.22, 1.7, 0);
-        hanger.rotation.z = Math.PI/2;
-        lGroup.add(hanger);
-
-        const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.18), new THREE.MeshLambertMaterial({ color: 0xfef08a }));
-        lantern.position.set(0.45, 1.5, 0);
-        lGroup.add(lantern);
-
-        const pLight = new THREE.PointLight(0xf97316, 2.2, 9);
-        pLight.position.set(0.45, 1.5, 0);
-        lGroup.add(pLight);
-
-        mapGroup.add(lGroup);
-        ROCK_OBSTACLES.push({ x: lx, z: lz, radius: 0.6 });
-      }
-
-      // Add rocks and grass along the trail
-      for (let z = -75; z <= 75; z += 30) {
-        if (z === -75) {
-          createRock(getPathX(z) + 8.5, z + 2.5, 1.4, 1.1, 1.4, 0x64748b); // เลื่อนหินหลบทางโค้งขวาป้องขวางทางแยกที่ทำใหม่
-        } else if (z === 45) {
-          // ข้ามการวางก้อนหินตรงพิกัดนี้ เพื่อไม่ให้ไปตั้งบดบังกระจกเงาบานใหญ่ของบ้านร้างฝั่งตรงข้าม
-        } else {
-          createRock(getPathX(z) + 4.5, z + 2.5, 1.4, 1.1, 1.4, 0x64748b);
-        }
-        createGrassTuft(getPathX(z) - 4.2, z - 2.5, 1.0, 0xb91c1c); // red grass
-      }
-      createRock(-11.0, -50, 1.2, 0.9, 1.2); // เลื่อนหินหลบทางโค้งซ้ายป้องขวางทางแยกที่ทำใหม่
-      createRock(6.0, -10, 1.6, 1.2, 1.6);
-      createRock(-5.0, 35, 1.4, 1.0, 1.3);
-
-      // 6.4 POI 1: Dead tree with toy bear (ต้นไม้ดัดแต่งและตุ๊กตาไหมพรม)
-      const dx = MAP_CONFIG_FOREST.pois[0].x;
-      const dz = MAP_CONFIG_FOREST.pois[0].z;
-      const dy = getForestTerrainHeight(dx, dz);
-      const deadGroup = new THREE.Group();
-      deadGroup.position.set(dx, dy, dz);
-
-      // ต้นไม้สีเหลืองทองแบบบิดเกลี้ยวและแตกกิ่งก้านสาขาสามมิติตามภาพถ่ายต้นฉบับ - ขยายขนาดใหญ่ขึ้น 2 เท่าให้สมจริงน่าเกรงขาม
-      const treeGroup = new THREE.Group();
-      const woodMat = new THREE.MeshLambertMaterial({ color: 0xe3be74, flatShading: true }); // sand-gold wood
-
-      // ลำต้นหลักสลับสโลปโค้งเอียงสเกลยักษ์ใหญ่โต (สองเท่าตัว!)
-      const segments = [
-        { h: 2.4, rB: 0.72, rT: 0.62, dx: 0.0, dy: 1.2, dz: 0.0, rotX: 0.1, rotZ: -0.1 },
-        { h: 2.2, rB: 0.62, rT: 0.48, dx: -0.18, dy: 3.2, dz: 0.15, rotX: -0.15, rotZ: 0.2 },
-        { h: 2.0, rB: 0.48, rT: 0.38, dx: 0.18, dy: 5.0, dz: -0.1, rotX: 0.2, rotZ: -0.1 }
-      ];
-
-      segments.forEach((seg) => {
-        const tMesh = new THREE.Mesh(new THREE.CylinderGeometry(seg.rT, seg.rB, seg.h, 6), woodMat);
-        tMesh.position.set(seg.dx, seg.dy, seg.dz);
-        tMesh.rotation.set(seg.rotX, 0, seg.rotZ);
-        tMesh.castShadow = true;
-        tMesh.receiveShadow = true;
-        treeGroup.add(tMesh);
-      });
-
-      // รากไม้ใหญ่ยักษ์หยั่งลึกคดเคี้ยวแผ่ซ่านลงผืนดิน (หลบพิกัดแกนใต้ Z- เพื่อไม่ให้รากไม้ทับตัวตุ๊กตา)
-      const rootCoords = [
-        { rX: 0.8, rY: -0.5, rZ: 0.8, l: 3.2, rotY: 0.4, rotX: 0.4 },
-        { rX: -1.0, rY: -0.4, rZ: 0.8, l: 3.0, rotY: -1.2, rotX: 0.3 },
-        { rX: -1.0, rY: -0.4, rZ: -0.8, l: 3.0, rotY: -1.2, rotX: -0.3 }
-      ];
-
-      rootCoords.forEach((rc) => {
-        const root = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.42, rc.l, 5), woodMat);
-        root.position.set(rc.rX, 0.1, rc.rZ);
-        root.rotation.set(rc.rotX, rc.rotY, 1.2);
-        root.castShadow = true;
-        treeGroup.add(root);
-      });
-
-      // กิ่งก้านบิดเกลี้ยวโค้งแตกกิ่งสาขายักษ์พุ่งทะยานสู่ท้องฟ้ายามราตรี (สเกลยักษ์!)
-      const branches = [
-        { px: -0.36, py: 3.6, pz: 0.18, length: 3.2, rB: 0.38, rT: 0.22, rotX: -0.4, rotY: 1.4, rotZ: 0.8,
-          twigs: [
-            { px: 1.4, py: 0.8, pz: 0.0, l: 1.6, rB: 0.18, rT: 0.08, rotX: 0.3, rotY: 0.5, rotZ: 0.6 },
-            { px: 2.2, py: -0.2, pz: 0.4, l: 1.4, rB: 0.14, rT: 0.06, rotX: -0.4, rotY: -0.6, rotZ: 0.5 }
-          ]
-        },
-        { px: 0.36, py: 4.0, pz: -0.18, length: 3.4, rB: 0.42, rT: 0.24, rotX: 0.3, rotY: -1.2, rotZ: -0.9,
-          twigs: [
-            { px: 1.6, py: 0.8, pz: 0.0, l: 1.8, rB: 0.2, rT: 0.08, rotX: -0.2, rotY: 0.4, rotZ: -0.7 },
-            { px: 2.4, py: -0.4, pz: -0.4, l: 1.2, rB: 0.12, rT: 0.05, rotX: 0.4, rotY: -0.5, rotZ: -0.4 }
-          ]
-        },
-        { px: 0.0, py: 5.6, pz: 0.0, length: 2.8, rB: 0.32, rT: 0.16, rotX: -0.2, rotY: 0.8, rotZ: 0.5,
-          twigs: [
-            { px: 1.4, py: 0.6, pz: 0.2, l: 1.4, rB: 0.14, rT: 0.06, rotX: 0.2, rotY: 0.3, rotZ: 0.4 }
-          ]
-        },
-        { px: 0.18, py: 5.8, pz: -0.18, length: 3.0, rB: 0.32, rT: 0.16, rotX: 0.2, rotY: -0.8, rotZ: -0.5,
-          twigs: [
-            { px: 1.4, py: 0.6, pz: -0.2, l: 1.6, rB: 0.14, rT: 0.06, rotX: -0.2, rotY: -0.3, rotZ: -0.4 }
-          ]
-        }
-      ];
-
-      branches.forEach((b) => {
-        const bGroup = new THREE.Group();
-        bGroup.position.set(b.px, b.py, b.pz);
-        bGroup.rotation.set(b.rotX, b.rotY, b.rotZ);
-        
-        const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(b.rT, b.rB, b.length, 5), woodMat);
-        bMesh.position.y = b.length / 2;
-        bMesh.castShadow = true;
-        bGroup.add(bMesh);
-
-        b.twigs.forEach((t) => {
-          const tMesh = new THREE.Mesh(new THREE.CylinderGeometry(t.rT, t.rB, t.l, 4), woodMat);
-          tMesh.position.set(t.px, t.py, t.pz);
-          tMesh.rotation.set(t.rotX, t.rotY, t.rotZ);
-          tMesh.castShadow = true;
-          bGroup.add(tMesh);
+        const fMat = new THREE.MeshStandardMaterial({ color: 0x9b222a, roughness: 0.85, flatShading: true });
+        [[0, 4.7, 0, 1.6], [-0.9, 4.1, 0.3, 1.1], [0.7, 4.4, -0.3, 1.1]].forEach(([cx, cy, cz, r], i) => {
+          const c = new THREE.Mesh(createSculptedRockGeo(i + 9, 1), fMat);
+          c.scale.setScalar(r);
+          c.position.set(cx, cy, cz);
+          c.castShadow = true;
+          bellTree.add(c);
         });
-        treeGroup.add(bGroup);
-      });
-      deadGroup.add(treeGroup);
 
-      // สร้างตุ๊กตาไหมพรมถักสีครีมนั่งพิงโคนต้นไม้ ( Stitch Doll ) มีดวงตากระดุมดำสองดวงโตตามรูปถ่าย
-      const doll = new THREE.Group();
-      const dollMat = new THREE.MeshLambertMaterial({ color: 0xeae6df, flatShading: true }); // ผ้าทอไหมพรมสีครีม
-      const blackMat = new THREE.MeshLambertMaterial({ color: 0x111111, flatShading: true }); // ตากระดุมดำ
-      const stitchMat = new THREE.MeshLambertMaterial({ color: 0x7c2d12, flatShading: true }); // ลายปักอก
+        const branch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.12, 2.2, 6), tMat);
+        branch.position.set(1.05, 2.85, 0);
+        branch.rotation.z = -Math.PI / 2 + 0.12;
+        branch.castShadow = true;
+        bellTree.add(branch);
 
-      // หัวตุ๊กตาทรงกลมโต
-      const dollHead = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), dollMat);
-      dollHead.position.y = 0.65;
-      doll.add(dollHead);
+        animatedBell = createBronzeBell();
+        animatedBell.position.set(2.0, 2.55, 0);
+        bellTree.add(animatedBell);
 
-      // ตากระดุมดำกลมโตสองดวงที่เด่นชัดมองมาข้างหน้า
-      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.065, 5, 5), blackMat);
-      eyeL.position.set(-0.13, 0.68, 0.28);
-      doll.add(eyeL);
+        const bellGlow = new THREE.PointLight(0xffb84d, 1.8, 10);
+        bellGlow.position.set(2.0, 2.0, 0.3);
+        bellTree.add(bellGlow);
 
-      const eyeR = eyeL.clone();
-      eyeR.position.x = 0.13;
-      doll.add(eyeR);
-
-      // ลำตัวทรงกลมกระบอก
-      const dollBody = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.45, 6), dollMat);
-      dollBody.position.y = 0.3;
-      doll.add(dollBody);
-
-      // ขาซ้ายและขวา กางออกแนบกับพื้นเก๋ๆ สไตล์ตุ๊กตานั่งพิงโคนต้นไม้
-      const dollLegL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.32, 5), dollMat);
-      dollLegL.position.set(-0.16, 0.1, 0.2);
-      dollLegL.rotation.set(0.2, 0.4, -0.2);
-      doll.add(dollLegL);
-
-      const dollLegR = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.32, 5), dollMat);
-      dollLegR.position.set(0.16, 0.1, 0.2);
-      dollLegR.rotation.set(0.2, -0.4, 0.2);
-      doll.add(dollLegR);
-
-      // แขนซ้ายและขวา วางราบข้างลำตัวข้างๆ ลำต้น
-      const dollArmL = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 5), dollMat);
-      dollArmL.position.set(-0.25, 0.36, 0.06);
-      dollArmL.rotation.set(0.3, 0, -0.4);
-      doll.add(dollArmL);
-
-      const dollArmR = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 5), dollMat);
-      dollArmR.position.set(0.25, 0.36, 0.06);
-      dollArmR.rotation.set(0.3, 0, 0.4);
-      doll.add(dollArmR);
-
-      // ลายปักอกรูปไม้กางเขนเล็กๆ สไตล์ดอลล์ถักแฮนด์เมด
-      const stitch = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.25, 0.03), stitchMat);
-      stitch.position.set(0, 0.32, 0.21);
-      stitch.rotation.z = 0.1;
-      doll.add(stitch);
-
-      // วางตำแหน่งตุ๊กตาให้นั่งอิงและเอนพิงโคนต้นไม้สีทองอย่างอบอุ่น (หันหน้ามาทางทิศใต้ Z-)
-      doll.position.set(0.0, 0.05, -0.85);
-      doll.rotation.set(-0.14, Math.PI, 0); // เอนหลังอิง หันหน้ากลับมารับสายตาผู้เล่นที่เดินมาจากจุดเริ่มต้น (Z-)
-      deadGroup.add(doll);
-
-      mapGroup.add(deadGroup);
-      ROCK_OBSTACLES.push({ x: dx, z: dz, radius: 1.5 });
-
-      // 6.5 POI 2: Wooden Log Cabin
-      const cx = MAP_CONFIG_FOREST.pois[1].x;
-      const cz = MAP_CONFIG_FOREST.pois[1].z;
-      const cy = getForestTerrainHeight(cx, cz);
-      const cabin = new THREE.Group();
-      cabin.position.set(cx, cy, cz);
-
-      // Walls
-      const wallMat = new THREE.MeshLambertMaterial({ color: 0x7c2d12, flatShading: true });
-      const wallMesh = new THREE.Mesh(new THREE.BoxGeometry(4.8, 3.2, 4.0), wallMat);
-      wallMesh.position.y = 1.6;
-      wallMesh.castShadow = true;
-      cabin.add(wallMesh);
-      
-      // ฐานรากหินสีเทาเข้ม ป้องกันไม่ให้บ้านลอยเวลาตั้งบนเนินลาดชัน
-      const baseMat = new THREE.MeshLambertMaterial({ color: 0x334155, flatShading: true });
-      const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(5.0, 1.5, 4.2), baseMat);
-      baseMesh.position.y = -0.75; // ขยายลึกลงไปใต้ดิน
-      baseMesh.castShadow = true;
-      baseMesh.receiveShadow = true;
-      cabin.add(baseMesh);
-
-      // Roof
-      const roofMat = new THREE.MeshLambertMaterial({ color: 0x451a03, flatShading: true });
-      const roofL = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.18, 2.6), roofMat);
-      roofL.position.set(0, 3.4, 1.2);
-      roofL.rotation.x = 0.52;
-      const roofR = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.18, 2.6), roofMat);
-      roofR.position.set(0, 3.4, -1.2);
-      roofR.rotation.x = -0.52;
-      cabin.add(roofL, roofR);
-
-      // Golden Key on the dirt floor
-      const key = new THREE.Group();
-      const goldMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, emissive: 0x451a03, flatShading: true });
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.8), goldMat);
-      shaft.rotation.x = Math.PI / 2;
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 4, 8), goldMat);
-      ring.position.z = -0.4;
-      key.add(shaft, ring);
-      key.position.set(2.1, 0.14, -2.4);
-      key.rotation.y = 0.8;
-      cabin.add(key);
-
-      mapGroup.add(cabin);
-      ROCK_OBSTACLES.push({ x: cx, z: cz, radius: 3.4 });
-
-      // 6.6 POI 3: Ruined house with mirror
-      const rx = MAP_CONFIG_FOREST.pois[2].x;
-      const rz = MAP_CONFIG_FOREST.pois[2].z;
-      const ry = getForestTerrainHeight(rx, rz);
-      const ruin = new THREE.Group();
-      ruin.position.set(rx, ry, rz);
-
-      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x8a7f75, flatShading: true }); // ปูนฉาบดิบสไตล์ยุโรปโบราณ
-      const brickMat = new THREE.MeshLambertMaterial({ color: 0x475569, flatShading: true }); // ก้อนอิฐศิลาเทา
-      const darkWoodMat = new THREE.MeshLambertMaterial({ color: 0x78350f, flatShading: true }); // ไม้เก่า
-
-      // 1. พื้นระแนงแผ่นไม้ปูพื้นกระดานกระดำกระด่าง (Wooden Floorboard Platform)
-      const floorPlatform = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.15, 4.0), new THREE.MeshLambertMaterial({ color: 0xa16207, flatShading: true }));
-      floorPlatform.position.y = 0.075;
-      floorPlatform.receiveShadow = true;
-      ruin.add(floorPlatform);
-
-      // วางแนวบอร์ดระแนงไม้ลวดลายตารางเฉียงๆ ให้ดูสมจริงพังทลาย
-      for (let w = 0; w < 4; w++) {
-        const board = new THREE.Mesh(new THREE.BoxGeometry(4.3, 0.02, 0.4), new THREE.MeshLambertMaterial({ color: 0x713f12 }));
-        board.position.set(0, 0.16, -1.5 + w * 1.0);
-        ruin.add(board);
+        mapGroup.add(bellTree);
+        ROCK_OBSTACLES.push({ x: bx, z: bz, radius: 1.0 });
       }
 
-      // 2. บันไดหินทางขึ้น 3 ขั้นด้านซ้ายฝั่งทางเดินติดถนน (Entrance Steps)
-      for (let s = 0; s < 3; s++) {
-        const step = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.12, 0.45 - s * 0.1), brickMat);
-        step.position.set(-2.5, 0.06 + s * 0.12, -0.8 + s * 0.1);
-        step.castShadow = true;
-        ruin.add(step);
+      // POI 2: Towering Distinctive Golden Dead Tree + Stitched Burlap Ragdoll!
+      {
+        const dx = MAP_CONFIG_FOREST.pois[1].x;
+        const dz = MAP_CONFIG_FOREST.pois[1].z;
+        const dy = getForestTerrainHeight(dx, dz);
+        const deadGroup = createGrandGoldenDeadTree();
+        deadGroup.position.set(dx, dy, dz);
+
+        const doll = createStitchedDoll();
+        doll.position.set(0.12, 0.02, -1.95);
+        doll.rotation.set(-0.08, Math.PI, 0);
+        deadGroup.add(doll);
+
+        const dollSpot = new THREE.PointLight(0xffe082, 1.8, 10);
+        dollSpot.position.set(0.12, 1.5, -2.5);
+        deadGroup.add(dollSpot);
+
+        mapGroup.add(deadGroup);
+        ROCK_OBSTACLES.push({ x: dx, z: dz, radius: 1.65 });
       }
 
-      // 3. กำแพงบ้านพังทลาย (Broken Walls)
-      // กำแพงด้านหลัง (ฝั่งทิศใต้ South) - มีแนวหน้าต่างไม้กากบาท
-      const wallEast = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 0.6), stoneMat);
-      wallEast.position.set(0.0, 1.6, 2.0);
-      wallEast.castShadow = true;
-      wallEast.receiveShadow = true;
-      ruin.add(wallEast);
+      // POI 3: Weathered Wooden Cabin + Chimney Smoke + Ornate Brass Key
+      {
+        const cx = MAP_CONFIG_FOREST.pois[2].x;
+        const cz = MAP_CONFIG_FOREST.pois[2].z;
+        const cy = getForestTerrainHeight(cx, cz);
+        const cabin = new THREE.Group();
+        cabin.position.set(cx, cy, cz);
+        cabin.rotation.y = 0.22;
 
-      // หน้าต่างไม้กากบาทโบราณบนกำแพงหลังฝั่งขวา (Ornate Wooden Window Cross Frame)
-      const winFrame = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.4, 1.0), darkWoodMat);
-      winFrame.position.set(0.95, 1.8, 2.0);
-      winFrame.rotation.y = Math.PI / 2;
-      winFrame.castShadow = true;
-      const winBarV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.3, 0.06), darkWoodMat);
-      winBarV.position.set(0.95, 1.8, 2.0);
-      const winBarH = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.9), darkWoodMat);
-      winBarH.position.set(0.95, 1.8, 2.0);
-      ruin.add(winFrame, winBarV, winBarH);
+        const wallMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#8c6b4a', '#4a3420'), roughness: 0.9 });
+        const roofMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#6b4f35', '#362415'), roughness: 0.92 });
+        const darkWood = new THREE.MeshStandardMaterial({ color: 0x3b2618, roughness: 0.92 });
+        const stoneMat = new THREE.MeshStandardMaterial({ map: getStoneBrickTexture('#757c85', '#42474f'), roughness: 0.92 });
 
-      // กำแพงด้านขวาที่พังทลายเป็นรอยขั้นอิฐ (East Wall with Stepped Crumble Bricks)
-      const wallNorthBase = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.2, 4.0), stoneMat);
-      wallNorthBase.position.set(2.2, 0.6, 0.0);
-      wallNorthBase.castShadow = true;
-      const wallNorthMid = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.0, 2.4), stoneMat);
-      wallNorthMid.position.set(2.2, 1.7, 0.8);
-      wallNorthMid.castShadow = true;
-      const wallNorthTop = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.8, 1.2), stoneMat);
-      wallNorthTop.position.set(2.2, 2.6, 1.4);
-      wallNorthTop.castShadow = true;
-      ruin.add(wallNorthBase, wallNorthMid, wallNorthTop);
+        const found = new THREE.Mesh(new THREE.BoxGeometry(5.6, 1.2, 4.6), stoneMat);
+        found.position.y = -0.35;
+        const walls = new THREE.Mesh(new THREE.BoxGeometry(5.2, 3.2, 4.2), wallMat);
+        walls.position.y = 1.8;
+        cabin.add(found, walls);
 
-      // เสาไม้ค้ำยันหักที่มุมปากทางเข้ากำแพงพัง
-      const postL = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.8, 5), darkWoodMat);
-      postL.position.set(-1.8, 0.9, -1.8);
-      postL.rotation.z = 0.15;
-      postL.castShadow = true;
-      ruin.add(postL);
+        [[-2.6, -2.1], [2.6, -2.1], [-2.6, 2.1], [2.6, 2.1]].forEach(([lx, lz]) => {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.20, 3.4, 6), darkWood);
+          post.position.set(lx, 1.85, lz);
+          cabin.add(post);
+        });
 
-      // 4. กระจกเงาบานใหญ่ตั้งห้อยขาอิงกำแพงหลัง (Detailed Standing Mirror leaning on South wall)
-      const mirrorGroup = new THREE.Group();
-      mirrorGroup.position.set(-0.6, 0.15, 1.4); // ตั้งอยู่ตีนกำแพงหลัง
-      mirrorGroup.rotation.y = -Math.PI / 4; // หันทำมุมเฉียงรับสายตาตรงเข้าหาทางเดินกวาดมาหาผู้เล่นพอดีเป๊ะ
+        const gableGeo = new THREE.ConeGeometry(2.95, 1.65, 4);
+        gableGeo.rotateY(Math.PI / 4);
+        const gable = new THREE.Mesh(gableGeo, wallMat);
+        gable.scale.set(1.24, 1.0, 1.0);
+        gable.position.y = 4.2;
+        cabin.add(gable);
 
-      // กรอบกระจกไม้โค้งหนาหรูหราโบราณ
-      const mFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.6, 1.3), darkWoodMat);
-      mFrame.position.y = 1.3;
-      mFrame.castShadow = true;
-      mirrorGroup.add(mFrame);
+        const roofDarkBack = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.08, 2.8), new THREE.MeshStandardMaterial({ color: 0x1a120d, roughness: 1.0 }));
+        const roofL = new THREE.Group();
+        roofL.position.set(0, 4.05, 1.22);
+        roofL.rotation.x = 0.58;
+        roofL.add(roofDarkBack.clone());
+        for (let p = -6; p <= 6; p++) {
+          if (p === -2 || p === 3) continue;
+          const plank = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 3.1), roofMat);
+          plank.position.set(p * 0.44, 0.06, 0);
+          roofL.add(plank);
+        }
+        const roofR = roofL.clone();
+        roofR.position.z = -1.22;
+        roofR.rotation.x = -0.58;
+        cabin.add(roofL, roofR);
 
-      // แผ่นกระจกเงาสว่างสะท้อน Phong
-      const mPane = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 2.3), new THREE.MeshPhongMaterial({ color: 0xe2e8f0, specular: 0xffffff, shininess: 95 }));
-      mPane.position.set(-0.1, 1.3, 0);
-      mPane.rotation.y = -Math.PI / 2;
-      mirrorGroup.add(mPane);
+        const chimney = new THREE.Mesh(new THREE.BoxGeometry(0.85, 2.2, 0.85), stoneMat);
+        chimney.position.set(-1.4, 4.9, -0.9);
+        cabin.add(chimney);
 
-      // ขารองขาตั้งกระจกไม้ประดับห้อยล่างขอบ
-      const mLegL = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.4, 0.12), darkWoodMat);
-      mLegL.position.set(0, 0.2, 0.55);
-      const mLegR = mLegL.clone();
-      mLegR.position.z = -0.55;
-      mirrorGroup.add(mLegL, mLegR);
+        // Chimney smoke column rising gently
+        addSmokeColumn(cx - 1.5, cy + 6.1, cz - 0.6, 5);
 
-      ruin.add(mirrorGroup);
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.15, 1.15), darkWood);
+        door.position.set(2.62, 1.32, 0);
+        const brace = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 1.05), wallMat);
+        brace.position.set(2.64, 1.32, 0);
+        brace.rotation.x = 0.6;
+        cabin.add(door, brace);
 
-      // 5. ผ้าปูขาวลู่ลงพื้นกระดานไม้สมจริง (Draped White Cloth pouring from Mirror)
-      const clothGroup = new THREE.Group();
-      clothGroup.position.set(-0.4, 0.15, 0.6);
-      
-      const clothTop = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.8), new THREE.MeshLambertMaterial({ color: 0xf1f5f9 }));
-      clothTop.position.set(0.1, 0.12, -0.1);
-      clothTop.rotation.y = -0.4;
-      clothTop.rotation.x = 0.18;
-      
-      const clothTail = new THREE.Mesh(new THREE.DodecahedronGeometry(0.48, 1), new THREE.MeshLambertMaterial({ color: 0xe2e8f0, flatShading: true }));
-      clothTail.position.set(-0.4, 0.04, 0.15);
-      clothTail.scale.set(1.9, 0.15, 1.4);
-      clothGroup.add(clothTop, clothTail);
-      ruin.add(clothGroup);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 0.85), new THREE.MeshBasicMaterial({ color: 0xffc566 }));
+        win.position.set(2.62, 1.95, 1.3);
+        cabin.add(win);
 
-      // --- ชิ้นส่วนสถาปัตยกรรมเศษซากหักพังเพิ่มเติมให้สมจริงสะใจมากขึ้น (Rubble & Debris) ---
-      for (let s = 0; s < 10; s++) { // เพิ่มเศษหินถล่มขึ้นเป็น 10 ก้อน กระจัดกระจายสมจริงสะใจขึ้น
-        const dStone = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24 + Math.random()*0.15, 0), brickMat);
-        dStone.position.set(
-          -1.8 + Math.random() * 3.6,
-          0.12,
-          -1.8 + Math.random() * 3.6
-        );
-        dStone.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
-        dStone.castShadow = true;
-        ruin.add(dStone);
+        const key = createOrnateKey(1.15);
+        key.position.set(4.1, 0.28, -0.4);
+        key.rotation.y = 0.65;
+        cabin.add(key);
+
+        const keyLight = new THREE.PointLight(0xffcf5c, 1.6, 8);
+        keyLight.position.set(4.1, 1.0, -0.4);
+        cabin.add(keyLight);
+
+        cabin.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        mapGroup.add(cabin);
+        ROCK_OBSTACLES.push({ x: cx, z: cz, radius: 3.4 });
       }
 
-      // วางเสากองไฟที่มอดแล้วเรืองแสงสีส้มก้นซากบ้าน (Cozy Campfire Hearth inside)
-      const fireGroup = new THREE.Group();
-      fireGroup.position.set(0.2, 0.05, 0.2); // ขยับกองไฟให้มองเห็นเด่นชัดขึ้น
-      for (let s = 0; s < 5; s++) {
-        const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.12, 0), new THREE.MeshLambertMaterial({ color: 0x1e293b }));
-        const angle = (s / 5) * Math.PI * 2;
-        pebble.position.set(Math.cos(angle)*0.25, 0.05, Math.sin(angle)*0.25);
-        fireGroup.add(pebble);
+      // POI 4: Ruined Stone/Plaster House + Standing Mirror + Draped Cloth
+      {
+        const rx = MAP_CONFIG_FOREST.pois[3].x;
+        const rz = MAP_CONFIG_FOREST.pois[3].z;
+        const ry = getForestTerrainHeight(rx, rz);
+        const ruin = new THREE.Group();
+        ruin.position.set(rx, ry, rz);
+        ruin.rotation.y = -0.25;
+
+        const plasterMat = new THREE.MeshStandardMaterial({ map: getStoneBrickTexture('#9e8f7e', '#63584c'), roughness: 0.92 });
+        const plankFloorMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#8c6a47', '#4a3420'), roughness: 0.9 });
+        const woodTrim = new THREE.MeshStandardMaterial({ color: 0x5c3d24, roughness: 0.88 });
+
+        const platform = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.28, 4.8), plankFloorMat);
+        platform.position.y = 0.14;
+        ruin.add(platform);
+
+        const wallBlocks = [
+          [-1.8, 1.4, 2.25, 1.8, 2.8, 0.45],
+          [0.0, 1.7, 2.25, 1.8, 3.4, 0.45],
+          [1.8, 1.3, 2.25, 1.8, 2.6, 0.45],
+          [2.5, 1.3, 1.2, 0.45, 2.6, 1.7],
+          [2.5, 0.55, -0.35, 0.45, 1.1, 1.4],
+          [2.5, 1.1, -1.7, 0.45, 2.2, 1.3],
+          [-2.5, 0.95, 1.2, 0.45, 1.9, 1.8],
+          [-2.5, 0.55, -1.2, 0.45, 1.1, 1.8]
+        ];
+        wallBlocks.forEach(([wx, wy, wz, sx, sy, sz]) => {
+          const b = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), plasterMat);
+          b.position.set(wx, wy, wz);
+          ruin.add(b);
+        });
+
+        const wf = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.05, 1.05), woodTrim);
+        wf.position.set(2.52, 1.58, -0.35);
+        ruin.add(wf);
+
+        const mirror = createStandingMirror();
+        mirror.position.set(0.3, 0.28, 1.15);
+        mirror.rotation.y = Math.PI - 0.35;
+        ruin.add(mirror);
+
+        const clothMat = new THREE.MeshStandardMaterial({ color: 0xe3dac8, roughness: 0.92, flatShading: true });
+        const sheet1 = new THREE.Mesh(createSculptedRockGeo(7.2, 1), clothMat);
+        sheet1.scale.set(1.25, 0.24, 0.95);
+        sheet1.position.set(-0.9, 0.32, -0.5);
+        const sheet2 = new THREE.Mesh(createSculptedRockGeo(9.4, 1), clothMat);
+        sheet2.scale.set(0.72, 0.22, 0.68);
+        sheet2.position.set(-0.2, 0.30, -0.9);
+        ruin.add(sheet1, sheet2);
+
+        const ruinGlow = new THREE.PointLight(0xffb454, 1.8, 12);
+        ruinGlow.position.set(0, 2.1, 0);
+        ruin.add(ruinGlow);
+
+        ruin.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        mapGroup.add(ruin);
+        ROCK_OBSTACLES.push({ x: rx, z: rz, radius: 3.1 });
       }
-      const coal = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.16), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-      coal.position.y = 0.06;
-      fireGroup.add(coal);
-      const fLight = new THREE.PointLight(0xf97316, 2.2, 8);
-      fLight.position.set(0, 0.2, 0);
-      fireGroup.add(fLight);
-      ruin.add(fireGroup);
 
-      mapGroup.add(ruin);
-      ROCK_OBSTACLES.push({ x: rx, z: rz, radius: 3.0 });
+      // Path lantern post placed on the LEFT side of the player's view (+X) with arm reaching inward toward the crossroad
+      createForestLantern(4.2, -60, true, Math.PI);
+      createForestLantern(getPathX(-20) + 3.2, -20, false);
+      createForestLantern(getPathX(8) - 3.6, 8, false);
+      createForestLantern(getPathX(34) + 3.2, 34, false);
+      createForestLantern(getPathX(62) - 3.2, 62, false);
 
-      // 6.7 Glowing path lanterns
-      const lanterns = [
-        { x: getPathX(-52) + 2.0, z: -52 },
-        { x: getPathX(-12) - 2.0, z: -12 },
-        { x: getPathX(24) + 2.0, z: 24 },
-        { x: getPathX(60) - 2.0, z: 60 }
-      ];
-      lanterns.forEach((l) => {
-        const ly = getForestTerrainHeight(l.x, l.z);
-        const lg = new THREE.Group();
-        lg.position.set(l.x, ly, l.z);
-
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 5), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-        post.position.y = 1.1;
-        lg.add(post);
-
-        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.32, 0.25), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-        bulb.position.y = 2.1;
-        lg.add(bulb);
-
-        const light = new THREE.PointLight(0xf97316, 1.8, 11);
-        light.position.set(0, 2.1, 0);
-        lg.add(light);
-
-        mapGroup.add(lg);
-      });
+      for (let mz = -74; mz <= 74; mz += 18) {
+        addMistPatch(getPathX(mz) + (seededRandom(mz) - 0.5) * 9, 0.58, mz, 20, 0.24, 0xd8b4a0);
+      }
     }
 
     // ============================================================================
-    // 6B. MAP 3: WINTER RUINS BUILDER (ตรงตามภาพถ่ายศิลปะใหม่ล่าสุด!)
+    // 10. CHAPTER 3: MIDNIGHT FOREST RUINS
+    //     (Boombox facing player, zero mountain clipping, taller bridge roof, taller varied trees, flagstone detail)
     // ============================================================================
-    function createRuinsDeadTree(x, z) {
+    function createBareWinterTree(x, z, scale = 1.0, heightMult = 1.0) {
       const group = new THREE.Group();
-      const woodMat = new THREE.MeshLambertMaterial({ color: 0x333333, flatShading: true }); // Dark black/grey dead wood
+      const barkMat = new THREE.MeshStandardMaterial({ color: 0x2a2930, roughness: 0.95, flatShading: true });
 
-      // ขยายขนาดต้นไม้แห้งให้ใหญ่ขึ้นสองเท่า (Double the scale!)
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.76, 6.8, 5), woodMat);
-      trunk.position.y = 3.4;
+      const tH = 6.2 * scale * heightMult;
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.44 * scale, tH, 6), barkMat);
+      trunk.position.y = tH / 2;
       trunk.castShadow = true;
       group.add(trunk);
 
-      // Curved branches
-      const branchCoords = [
-        { px: -0.2, py: 3.2, pz: 0.2, l: 2.8, rx: 0.4, ry: 1.2, rz: 0.6 },
-        { px: 0.2, py: 3.6, pz: -0.2, l: 3.0, rx: -0.3, ry: -1.2, rz: -0.7 },
-        { px: 0.0, py: 5.0, pz: 0.0, l: 2.4, rx: 0.2, ry: 0.6, rz: 0.4 }
+      const forks = [
+        [0, tH * 0.58, 0, 3.2, 0.55, 0.3, 0.65],
+        [0, tH * 0.66, 0, 3.4, -0.45, -0.5, -0.72],
+        [0, tH * 0.78, 0, 3.0, 0.62, 1.1, 0.35],
+        [0, tH * 0.84, 0, 2.9, -0.58, -1.2, -0.32],
+        [0, tH * 0.92, 0, 2.6, 0.15, 0.2, 0.28]
       ];
-
-      branchCoords.forEach((b) => {
-        const bMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.28, b.l, 4), woodMat);
-        bMesh.position.set(b.px, b.py + b.l/2, b.pz);
-        bMesh.rotation.set(b.rx, b.ry, b.rz);
-        bMesh.castShadow = true;
-        group.add(bMesh);
+      forks.forEach(([px, py, pz, l, rx, ry, rz]) => {
+        const bg = new THREE.Group();
+        bg.position.set(px * scale, py, pz * scale);
+        bg.rotation.set(rx, ry, rz);
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04 * scale, 0.14 * scale, l * scale, 5), barkMat);
+        b.position.y = (l * scale) / 2;
+        b.castShadow = true;
+        bg.add(b);
+        const sub = new THREE.Mesh(new THREE.CylinderGeometry(0.02 * scale, 0.06 * scale, l * 0.55 * scale, 4), barkMat);
+        sub.position.set(0.28 * scale, l * 0.65 * scale, 0);
+        sub.rotation.z = -0.6;
+        bg.add(sub);
+        group.add(bg);
       });
 
-      const y = getRuinsTerrainHeight(x, z);
-      group.position.set(x, y - 0.1, z);
+      group.position.set(x, getRuinsTerrainHeight(x, z) - 0.15, z);
+      group.rotation.y = seededRandom(x + z) * Math.PI * 2;
       mapGroup.add(group);
-
-      // เพิ่มความแข็งให้โคนต้นไม้ใหญ่ขึ้นสองเท่า
-      ROCK_OBSTACLES.push({ x: x, z: z, radius: 2.3 });
+      ROCK_OBSTACLES.push({ x, z, radius: 0.95 * scale });
     }
 
     function buildRuinsMap() {
-      // 6B.1 Terrain Snowy Floor Plane (High-Resolution Walkable Corridor) - ปรับเป็นป่าทะมึนสีน้ำเงินเข้มยามค่ำคืน
-      const segX = 44;
-      const segZ = 120;
+      const segX = 76, segZ = 190;
       const floorGeo = new THREE.PlaneGeometry(MAP_CONFIG_RUINS.width, MAP_CONFIG_RUINS.length, segX, segZ);
       floorGeo.rotateX(-Math.PI / 2);
 
       const pos = floorGeo.attributes.position;
       const colors = [];
-      const cSnow = new THREE.Color(0x151c2c);      // ป่าทะมึนสีน้ำเงินเข้ม (Midnight indigo-blue)
-      const cTile = new THREE.Color(0x64748b);      // แผ่นศิลาทางเดินหินสีเทา
-      const cWood = new THREE.Color(0x451a03);      // ไม้สะพานสีน้ำตาลเข้ม
+      const cGround = new THREE.Color(0x283c4f);
+      const cGroundDark = new THREE.Color(0x1b2938);
+      const cStone = new THREE.Color(0x6f7f91);
+      const cWood = new THREE.Color(0x523b2c);
 
       for (let i = 0; i < pos.count; i++) {
-        let vx = pos.getX(i);
-        const vz = pos.getZ(i);
-
-        // Taper ends of the walkable high-res mesh
-        const absZ = Math.abs(vz);
-        const taperStart = 55.0;
-        const maxZ = 95.0;
-        if (absZ > taperStart) {
-          const factor = (absZ - taperStart) / (maxZ - taperStart);
-          const scale = Math.cos(factor * Math.PI / 2);
-          const centerX = 0.0;
-          vx = centerX + (vx - centerX) * scale;
-          pos.setX(i, vx);
-        }
-
-        const vy = getRuinsTerrainHeight(vx, vz);
-        pos.setY(i, vy);
+        const vx = pos.getX(i), vz = pos.getZ(i);
+        pos.setY(i, getRuinsTerrainHeight(vx, vz));
 
         const absX = Math.abs(vx);
-        let col = cSnow;
-
-        // Color based on the multi-tiered ruins structures
-        if (absX <= 4.2 && vz >= -80 && vz <= -25) {
-          col = cTile; // Stone stairs
-        } else if (absX <= 8.5 && vz >= -25 && vz <= 15) {
-          col = cTile; // Temple hall floor
-        } else if (absX <= 3.6 && vz >= 15 && vz <= 65) {
-          col = cWood; // Bridge wooden floor
-        } else if (absX <= 4.2 && vz >= 65 && vz <= 82) {
-          col = cTile; // Far platform
+        let col = seededRandom(i) > 0.5 ? cGround.clone() : cGroundDark.clone();
+        if ((absX <= 6.4 && vz >= -82 && vz < -62) || (absX <= 4.4 && vz >= -62 && vz < -21) || (absX <= 8.8 && vz >= -21 && vz <= 13) || (absX <= 5.2 && vz > 66 && vz <= 82)) {
+          col = cStone.clone();
+        } else if (absX <= 3.8 && vz > 13 && vz <= 66) {
+          col = cWood.clone();
         }
+        col.offsetHSL(0, 0, (seededRandom(i * 2.3) - 0.5) * 0.04);
         colors.push(col.r, col.g, col.b);
       }
 
       floorGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      const nonIndexedFloor = floorGeo.toNonIndexed();
-      nonIndexedFloor.computeVertexNormals();
-
-      const floorMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-      const floorMesh = new THREE.Mesh(nonIndexedFloor, floorMat);
+      const nonIdx = floorGeo.toNonIndexed();
+      nonIdx.computeVertexNormals();
+      const ruinsTex = getGroundDetailTexture('ruins');
+      const floorMesh = new THREE.Mesh(nonIdx, new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: ruinsTex.map,
+        bumpMap: ruinsTex.bump,
+        bumpScale: 0.16,
+        roughness: 0.90,
+        flatShading: true
+      }));
       floorMesh.receiveShadow = true;
       mapGroup.add(floorMesh);
 
-      // 6B.2 Snowy Mountains background - ปรับเป็นป่าทะมึนสีน้ำเงินเข้มยามค่ำคืน
-      const mSegX = 60;
-      const mSegZ = 60;
-      const mGeo = new THREE.PlaneGeometry(3000, 3000, mSegX, mSegZ);
+      // Textured Flagstone Overlays on the Terrace, Walkway, Temple Courtyard & End Platform
+      const flagTex = getFlagstoneTexture();
+      function addFlagstoneDeck(w, d, x, y, z) {
+        const t = flagTex.clone();
+        t.needsUpdate = true;
+        t.repeat.set(Math.max(1, w / 4.5), Math.max(1, d / 4.5));
+        const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 0.88 });
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(w, 0.10, d), mat);
+        deck.position.set(x, y + 0.01, z);
+        deck.receiveShadow = true;
+        mapGroup.add(deck);
+      }
+      addFlagstoneDeck(12.2, 20.0, 0, 1.25, -72.0);
+      addFlagstoneDeck(8.4, 28.0, 0, 0.70, -41.5);
+      addFlagstoneDeck(16.8, 33.5, 0, 1.45, -4.0);
+      addFlagstoneDeck(9.6, 10.0, 0, 1.45, 71.0);
+
+      // Distant midnight mountains pushed FAR outside playable corridor (safeX=88, safeZ=138 -> ZERO clipping!)
+      const mGeo = new THREE.PlaneGeometry(2400, 2400, 72, 72);
       mGeo.rotateX(-Math.PI / 2);
-
       const mPos = mGeo.attributes.position;
-      const mColors = [];
-
+      const mCols = [];
       for (let i = 0; i < mPos.count; i++) {
-        const vx = mPos.getX(i);
-        const vz = mPos.getZ(i);
-        const absX = Math.abs(vx);
-        const absZ = Math.abs(vz);
-
-        let vy;
-        if (absX <= 35 && absZ <= 105) {
-          vy = -2.0; // Hollow center
-        } else {
-          // Re-use mountain height function
-          vy = getForestMountainHeight(vx, vz);
-        }
-        mPos.setY(i, vy);
-
-        // ลงสีเทือกเขายามค่ำคืนเป็นเฉดน้ำเงินเข้มมืดมิดและสีเทาดำ
-        const noise = Math.sin(vx * 0.03) * Math.cos(vz * 0.03);
-        const col = (noise > 0.2) ? new THREE.Color(0x1a233a) : new THREE.Color(0x111622);
-        mColors.push(col.r, col.g, col.b);
+        const vx = mPos.getX(i), vz = mPos.getZ(i);
+        mPos.setY(i, getDistantMountainHeight(vx, vz, 88, 138));
+        const col = Math.sin(vx * 0.03) * Math.cos(vz * 0.03) > 0.2 ? new THREE.Color(0x1f2d40) : new THREE.Color(0x141d2b);
+        mCols.push(col.r, col.g, col.b);
       }
+      mGeo.setAttribute('color', new THREE.Float32BufferAttribute(mCols, 3));
+      const mNonIdx = mGeo.toNonIndexed();
+      mNonIdx.computeVertexNormals();
+      mapGroup.add(new THREE.Mesh(mNonIdx, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, flatShading: true })));
 
-      mGeo.setAttribute('color', new THREE.Float32BufferAttribute(mColors, 3));
-      const mNonIndexed = mGeo.toNonIndexed();
-      mNonIndexed.computeVertexNormals();
+      const stoneTexMat = new THREE.MeshStandardMaterial({ map: getStoneBrickTexture('#7d8b9c', '#455161'), roughness: 0.9 });
+      const plankMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#664d3b', '#38281e'), roughness: 0.9 });
 
-      const mMesh = new THREE.Mesh(mNonIndexed, floorMat);
-      mMesh.receiveShadow = true;
-      mapGroup.add(mMesh);
-
-      // 6B.3 Dark leafless trees flanking the path
-      for (let z = -80; z <= 80; z += 15) {
-        if (z < -25 || z > 15) {
-          createRuinsDeadTree(getPathX(z) - 6.5 - Math.random()*2, z);
-          createRuinsDeadTree(getPathX(z) + 6.5 + Math.random()*2, z);
+      // Taller, varied-height bare winter trees flanking the ruins (inner + outer rows)
+      for (let z = -80; z <= 80; z += 11) {
+        if (z < -23 || z > 15) {
+          const sL = 1.15 + seededRandom(z * 1.9) * 0.75;
+          const hL = 0.95 + seededRandom(z * 3.1) * 0.65;
+          const sR = 1.15 + seededRandom(z * 2.7) * 0.80;
+          const hR = 0.95 + seededRandom(z * 4.3) * 0.68;
+          createBareWinterTree(-8.4 - seededRandom(z) * 3.8, z, sL, hL);
+          createBareWinterTree(8.4 + seededRandom(z + 2) * 3.8, z, sR, hR);
+        }
+        // Outer deeper trees
+        if (Math.floor(z) % 2 === 0) {
+          createBareWinterTree(-16.5 - seededRandom(z * 5) * 4.5, z + 4, 1.3 + seededRandom(z) * 0.85, 1.0 + seededRandom(z + 4) * 0.6);
+          createBareWinterTree(16.5 + seededRandom(z * 6) * 4.5, z - 3, 1.3 + seededRandom(z + 2) * 0.85, 1.0 + seededRandom(z + 6) * 0.6);
         }
       }
 
-      // 6B.4 POI 1: Antique cassette desk & Stone archway (Z = -68, X = -4.0)
-      const px = MAP_CONFIG_RUINS.pois[0].x;
-      const pz = MAP_CONFIG_RUINS.pois[0].z;
-      const py = getRuinsTerrainHeight(px, pz);
-
-      const tableGroup = new THREE.Group();
-      tableGroup.position.set(px, py, pz);
-
-      // Wooden Table
-      const tMat = new THREE.MeshLambertMaterial({ color: 0x54361e, flatShading: true });
-      const tTop = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.1, 0.7), tMat);
-      tTop.position.y = 0.6;
-      tableGroup.add(tTop);
-      for (let l = 0; l < 4; l++) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.6), tMat);
-        leg.position.set(
-          (l % 2 === 0 ? 0.45 : -0.45),
-          0.3,
-          (l < 2 ? 0.25 : -0.25)
-        );
-        tableGroup.add(leg);
+      // Ruins Environmental Decor: stone rubble, pebbles, cold dark shrubs & grass tufts
+      for (let z = -76; z <= 78; z += 10) {
+        createPebbleCluster(-6.5 - seededRandom(z) * 3.5, z, 5, 0x5c6b7c, 0.28);
+        createPebbleCluster(6.5 + seededRandom(z + 2) * 3.5, z + 2, 5, 0x5c6b7c, 0.28);
+        createShrubBush(-7.2 - seededRandom(z + 4) * 2.5, z - 2, 0.95, 0x26384a);
+        createShrubBush(7.2 + seededRandom(z + 6) * 2.5, z + 3, 0.95, 0x26384a);
+        createGrassTuft(-5.8, z + 1, 0.85, 0x354b61);
+        createGrassTuft(5.8, z - 1, 0.85, 0x354b61);
       }
 
-      // Boombox/Radio - ขยายใหญ่ขึ้นและเพิ่มดีเทลลำโพงคู่และที่ถือให้สมจริงโดดเด่น
-      const rMat = new THREE.MeshLambertMaterial({ color: 0x2d3748, flatShading: true }); // ตัวถังสีชาร์โคลดำเข้ม
-      const radioBody = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.46, 0.28), rMat);
-      radioBody.position.y = 0.83;
-      tableGroup.add(radioBody);
-      
-      const speakerMat = new THREE.MeshLambertMaterial({ color: 0x111111, flatShading: true });
-      const speakerL = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 8), speakerMat);
-      speakerL.rotation.x = Math.PI / 2;
-      speakerL.position.set(-0.22, 0.83, 0.15);
-      const speakerR = speakerL.clone();
-      speakerR.position.x = 0.22;
-      tableGroup.add(speakerL, speakerR);
-
-      const handleMat = new THREE.MeshLambertMaterial({ color: 0x718096, flatShading: true });
-      const handleTop = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.05, 0.05), handleMat);
-      handleTop.position.set(0, 1.1, 0);
-      const handleL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.1, 0.05), handleMat);
-      handleL.position.set(-0.25, 1.05, 0);
-      const handleR = handleL.clone();
-      handleR.position.x = 0.25;
-      tableGroup.add(handleTop, handleL, handleR);
-
-      mapGroup.add(tableGroup);
-      ROCK_OBSTACLES.push({ x: px, z: pz, radius: 1.2 });
-
-      // Stone Archway at entrance (Z = -60) - ปรับปรุงให้ซุ้มประตูมีความโค้งมนสูงใหญ่อลังการสะกดสายตา
-      const arch = new THREE.Group();
-      arch.position.set(0, getRuinsTerrainHeight(0, -60), -60);
-      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x475569, flatShading: true });
-      
-      // เสาซ้ายขวาสูงใหญ่ (4.5m)
-      const leftCol = new THREE.Mesh(new THREE.BoxGeometry(0.8, 4.5, 0.8), stoneMat);
-      leftCol.position.set(-3.2, 2.25, 0);
-      const rightCol = leftCol.clone();
-      rightCol.position.x = 3.2;
-      arch.add(leftCol, rightCol);
-
-      // สร้างส่วนโค้งกลม (Semicircle Arch Vault) ด้านบนโดยการเรียงอิฐหิน 5 ก้อนที่เฉียงประกบกัน
-      const archPart1 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8), stoneMat);
-      archPart1.position.set(-2.6, 4.55, 0);
-      archPart1.rotation.z = 0.52; // เอียงทำมุมโค้ง
-      
-      const archPart2 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8), stoneMat);
-      archPart2.position.set(-1.3, 5.0, 0);
-      archPart2.rotation.z = 0.26;
-      
-      const archPart3 = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.8, 0.8), stoneMat); // อิฐก้อนกลางยอดโดม
-      archPart3.position.set(0, 5.15, 0);
-      
-      const archPart4 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8), stoneMat);
-      archPart4.position.set(1.3, 5.0, 0);
-      archPart4.rotation.z = -0.26;
-      
-      const archPart5 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8), stoneMat);
-      archPart5.position.set(2.6, 4.55, 0);
-      archPart5.rotation.z = -0.52;
-
-      arch.add(archPart1, archPart2, archPart3, archPart4, archPart5);
-      mapGroup.add(arch);
-      ROCK_OBSTACLES.push({ x: -3.2, z: -60, radius: 1.1 });
-      ROCK_OBSTACLES.push({ x: 3.2, z: -60, radius: 1.1 });
-
-      // 6B.5 POI 2: Ruined Stone Temple Hall & Carpet (Z = -2)
-      const tx = MAP_CONFIG_RUINS.pois[1].x;
-      const tz = MAP_CONFIG_RUINS.pois[1].z;
-      const ty = getRuinsTerrainHeight(tx, tz);
-
-      const temple = new THREE.Group();
-      temple.position.set(tx, ty, tz);
-
-      // สร้างแนวกำแพงวิหารแบบตึกถล่ม (Collapsed Building masonry) มีหินก้อนยักษ์และเศษกำแพงล้มระเนระนาด
-      for (let s = 0; s < 12; s++) {
-        const isCollapsed = (s % 3 === 0);
-        const wallH = isCollapsed ? 0.4 + Math.random()*0.5 : 1.5 + Math.random()*2.2;
-        const wall = new THREE.Mesh(new THREE.BoxGeometry(2.4, wallH, 0.8), stoneMat);
-        const angle = (s / 12) * Math.PI * 2;
-        const radius = 8.2;
-        
-        wall.position.set(Math.cos(angle) * radius, wallH/2, Math.sin(angle) * radius);
-        wall.rotation.y = -angle;
-        
-        // หากเป็นส่วนตึกถล่ม ให้สโลปเอียงเอียงและบิดตัวล้มคว่ำลงกับพื้น
-        if (isCollapsed) {
-          wall.position.y = 0.25;
-          wall.rotation.set(Math.random()*0.4, -angle, 0.6 + Math.random()*0.8);
-        }
-        
-        wall.castShadow = true;
-        wall.receiveShadow = true;
-        temple.add(wall);
-        ROCK_OBSTACLES.push({ x: tx + Math.cos(angle)*radius, z: tz + Math.sin(angle)*radius, radius: 1.8 });
-      }
-
-      // สร้างแผ่นพรมเปียลวดลายสวยงามสมจริง (Detailed Patterned Persian Rug) แบบเลเยอร์สามมิติ
-      const rugGroup = new THREE.Group();
-      rugGroup.position.set(-1.0, 0.02, -1.0);
-      rugGroup.rotation.y = 0.52;
-
-      // เลเยอร์ 1: ฐานแดงเข้มตัวพรม
-      const rugBase = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.04, 5.5), new THREE.MeshLambertMaterial({ color: 0x991b1b, flatShading: true }));
-      rugGroup.add(rugBase);
-
-      // Leveเลเยอร์ 2: ขอบลายสีเหลืองทองหรูหรา
-      const rugBorder = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.05, 5.2), new THREE.MeshLambertMaterial({ color: 0xd97706, flatShading: true }));
-      rugGroup.add(rugBorder);
-
-      // เลเยอร์ 3: ลานแกนกลางสีแดงสด
-      const rugCenter = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.06, 4.8), new THREE.MeshLambertMaterial({ color: 0x7f1d1d, flatShading: true }));
-      rugGroup.add(rugCenter);
-
-      // เลเยอร์ 4: ลายเพชรแกนพรมสีเหลืองทองโบราณ
-      const rugMedallion = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.07, 0.8), new THREE.MeshLambertMaterial({ color: 0xe3be74, flatShading: true }));
-      rugMedallion.rotation.y = Math.PI / 4;
-      rugGroup.add(rugMedallion);
-
-      temple.add(rugGroup);
-
-      const rolledRug = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 3.5, 6), new THREE.MeshLambertMaterial({ color: 0xe3be74, flatShading: true }));
-      rolledRug.position.set(0.6, 0.18, 1.5);
-      rolledRug.rotation.z = Math.PI/2;
-      rolledRug.rotation.y = 0.52;
-      temple.add(rolledRug);
-
-      // สร้างประตูไม้/ฝาห้องลับบนพื้น (Highly Visible Wooden Trapdoor) ลายไม้ตัดกับสีพื้นพร้อมกรอบเหล็กดำและบานพับหนา
-      const trapdoor = new THREE.Group();
-      trapdoor.position.set(2.4, 0.02, -2.4);
-
-      // บอร์ดไม้หนาสีส้มน้ำตาลเด่นชัด (ประตูไม้)
-      const woodPlate = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 1.5), new THREE.MeshLambertMaterial({ color: 0xb45309, flatShading: true }));
-      trapdoor.add(woodPlate);
-
-      // กรอบเหล็กสีชาร์โคลล้อมตัวประตูไม้
-      const ironFrame = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.04, 1.6), new THREE.MeshLambertMaterial({ color: 0x1e293b, flatShading: true }));
-      ironFrame.position.y = -0.01;
-      trapdoor.add(ironFrame);
-
-      // บานพับเหล็กสีดำหนา 3 บานบนแนวสลักประตู
-      for (let b = 0; b < 3; b++) {
-        const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 0.38), new THREE.MeshLambertMaterial({ color: 0x0f172a }));
-        hinge.position.set(-0.6 + b * 0.6, 0.05, -0.65);
-        trapdoor.add(hinge);
-      }
-
-      temple.add(trapdoor);
-
-      // --- ส่วนตกแต่งเสริมสำหรับซากวิหารร้างเพิ่มเติมให้ดูอลังการและอัดแน่นไปด้วยเนื้อหา ---
-      // 1. เสาศิลาโบราณหักพัง 4 มุม (Broken Pillars)
-      const pillarMat = new THREE.MeshLambertMaterial({ color: 0x5a6a80, flatShading: true });
-      const pillarCoords = [
-        { x: -5.5, z: -5.5, h: 3.5, broken: false },
-        { x: 5.5, z: -5.5, h: 1.8, broken: true }, // เสาหักครึ่ง
-        { x: -5.5, z: 5.5, h: 4.2, broken: false },
-        { x: 5.5, z: 5.5, h: 1.1, broken: true }   // เสาหักสั้น
-      ];
-
-      pillarCoords.forEach((p) => {
-        const pGroup = new THREE.Group();
-        pGroup.position.set(p.x, 0.02, p.z);
-
-        // ฐานเสา
-        const pBase = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 0.4, 6), pillarMat);
-        pBase.position.y = 0.2;
-        pBase.castShadow = true;
-        pGroup.add(pBase);
-
-        // ลำต้นเสาแบบมีลวดลายร่องหิน
-        const colMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, p.h, 6), pillarMat);
-        colMesh.position.y = 0.2 + p.h/2;
-        colMesh.castShadow = true;
-        pGroup.add(colMesh);
-
-        // หากเป็นเสาที่หักโค่น ให้มีเศษท่อนเสาตกอยู่ข้างๆ บนพื้น
-        if (p.broken) {
-          const brokenPart = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 1.8, 6), pillarMat);
-          brokenPart.position.set(0.6, 0.38, 0.6);
-          brokenPart.rotation.set(0.2, 0.8, Math.PI/2 - 0.2);
-          brokenPart.castShadow = true;
-          pGroup.add(brokenPart);
-        } else {
-          // ยอดหัวเสาโรมันโบราณ
-          const pTop = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.3, 1.0), pillarMat);
-          pTop.position.y = 0.2 + p.h + 0.15;
-          pTop.castShadow = true;
-          pGroup.add(pTop);
-        }
-
-        temple.add(pGroup);
-        // บันทึกตำแหน่งบล็อกหินเสาแข็ง
-        ROCK_OBSTACLES.push({ x: tx + p.x, z: tz + p.z, radius: 0.95 });
+      // Low stone parapet curbs along the flagstone walkway
+      [-4.1, 4.1].forEach((px) => {
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.72, 30.0), stoneTexMat);
+        curb.position.set(px, 1.05, -41.0);
+        curb.castShadow = true;
+        curb.receiveShadow = true;
+        mapGroup.add(curb);
       });
 
-      // 2. แท่นบูชาคริสตัลศักดิ์สิทธิ์เรืองแสงสีคราม (Magic Crystal Altar)
-      const altarGroup = new THREE.Group();
-      altarGroup.position.set(-4.5, 0.02, 0);
+      // POI 1: Wooden Table + Retro Cassette Boombox + 2 Tapes (ROTATED TO FACE PLAYER!)
+      {
+        const tx = MAP_CONFIG_RUINS.pois[0].x;
+        const tz = MAP_CONFIG_RUINS.pois[0].z;
+        const ty = getRuinsTerrainHeight(tx, tz);
+        const tableGroup = new THREE.Group();
+        tableGroup.position.set(tx, ty + 0.05, tz);
+        // Face -Z (approaching player) and slightly inward (+X toward path center)!
+        tableGroup.rotation.y = Math.PI - 0.35;
 
-      // แท่นบูชาหินทรงหกเหลี่ยม
-      const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.58, 1.2, 6), stoneMat);
-      pedestal.position.y = 0.6;
-      pedestal.castShadow = true;
-      pedestal.receiveShadow = true;
-      altarGroup.add(pedestal);
+        const top = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.12, 0.95), plankMat);
+        top.position.y = 0.86;
+        tableGroup.add(top);
+        [[-0.72, -0.36], [0.72, -0.36], [-0.72, 0.36], [0.72, 0.36]].forEach(([lx, lz]) => {
+          const leg = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.86, 0.10), plankMat);
+          leg.position.set(lx, 0.43, lz);
+          tableGroup.add(leg);
+        });
 
-      // ผลึกคริสตัลลอยกลางอากาศเรืองแสงสีฟ้าครามลึกลับ
-      const crystalGeo = new THREE.OctahedronGeometry(0.25, 0);
-      const crystalMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.9 });
-      const crystal = new THREE.Mesh(crystalGeo, crystalMat);
-      crystal.position.set(0, 1.6, 0);
-      altarGroup.add(crystal);
+        const boombox = createBoomboxAndTapes();
+        boombox.position.set(-0.1, 0.92, -0.05);
+        tableGroup.add(boombox);
 
-      // แสงครามสลัวจากคริสตัล
-      const crystalLight = new THREE.PointLight(0x0ea5e9, 2.2, 10);
-      crystalLight.position.set(0, 1.6, 0);
-      altarGroup.add(crystalLight);
+        const tableLight = new THREE.PointLight(0x93c5fd, 1.4, 9);
+        tableLight.position.set(0, 2.0, 0.5);
+        tableGroup.add(tableLight);
 
-      temple.add(altarGroup);
-      ROCK_OBSTACLES.push({ x: tx - 4.5, z: tz, radius: 0.85 });
-
-      // 3. หีบสมบัติศิลาโบราณตกแต่ง (Ancient Stone Chest)
-      const chestGroup = new THREE.Group();
-      chestGroup.position.set(4.2, 0.02, -2.8);
-      chestGroup.rotation.y = -0.42;
-
-      const chestBody = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.65, 0.75), stoneMat);
-      chestBody.position.y = 0.325;
-      chestBody.castShadow = true;
-      chestGroup.add(chestBody);
-
-      const chestLid = new THREE.Mesh(new THREE.BoxGeometry(1.24, 0.22, 0.79), new THREE.MeshLambertMaterial({ color: 0x334155, flatShading: true }));
-      chestLid.position.y = 0.76;
-      chestLid.castShadow = true;
-      chestGroup.add(chestLid);
-
-      // แม่กุญแจสีทองตกแต่งหีบศิลา
-      const goldLock = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.06), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
-      goldLock.position.set(0, 0.52, 0.39);
-      chestGroup.add(goldLock);
-
-      temple.add(chestGroup);
-      ROCK_OBSTACLES.push({ x: tx + 4.2, z: tz - 2.8, radius: 0.9 });
-
-      // 4. เศษซากเศษศิลาหักพังกลาดเกลื่อนบนพื้นวิหาร (Rubble & Debris)
-      for (let i = 0; i < 6; i++) {
-        const debris = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + Math.random()*0.14, 0), stoneMat);
-        const rx = -5.0 + Math.random() * 10.0;
-        const rz = -5.0 + Math.random() * 10.0;
-        // ปัดไม่ให้ทับกับตัวพรมทางหลัก
-        if (Math.abs(rx) > 2.0) {
-          debris.position.set(rx, 0.1, rz);
-          debris.rotation.set(Math.random()*Math.PI, Math.random()*Math.PI, 0);
-          debris.castShadow = true;
-          temple.add(debris);
-        }
+        tableGroup.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+        mapGroup.add(tableGroup);
+        ROCK_OBSTACLES.push({ x: tx, z: tz, radius: 1.2 });
       }
 
-      // --- ตกแต่งเพิ่มเติมตามคำขอ "ขอเยอะกว่านี้อีกหน่อย" ---
-      // 5. เตาไฟศิลาเรืองแสงส้มวูบวาบ 2 ฝั่งประตูทางเข้าโถงวิหาร (2 Fire Braziers at Entrance)
-      const fireCoords = [
-        { x: -3.8, z: -7.5 },
-        { x: 3.8, z: -7.5 }
-      ];
-      
-      fireCoords.forEach((fc) => {
-        const fGroup = new THREE.Group();
-        fGroup.position.set(fc.x, 0.02, fc.z);
-        
-        // เตาไฟหินทรงกลมประบอก
-        const fPost = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 1.2, 5), stoneMat);
-        fPost.position.y = 0.6;
-        fPost.castShadow = true;
-        fGroup.add(fPost);
-        
-        const fBowl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.22, 0.32, 5), new THREE.MeshLambertMaterial({ color: 0x334155 }));
-        fBowl.position.y = 1.2;
-        fBowl.castShadow = true;
-        fGroup.add(fBowl);
-        
-        // ถ่านและประกายไฟเรืองแสงส้มทองสั่นระยิบระยับ
-        const flame = new THREE.Mesh(new THREE.DodecahedronGeometry(0.14, 0), new THREE.MeshBasicMaterial({ color: 0xf97316 }));
-        flame.position.y = 1.38;
-        fGroup.add(flame);
-        
-        const fLight = new THREE.PointLight(0xf97316, 2.2, 11);
-        fLight.position.set(0, 1.4, 0);
-        fGroup.add(fLight);
-        
-        temple.add(fGroup);
-        ROCK_OBSTACLES.push({ x: tx + fc.x, z: tz + fc.z, radius: 0.65 });
-      });
+      // Carved Stone Archway (Z = -62)
+      {
+        const arch = new THREE.Group();
+        arch.position.set(0, getRuinsTerrainHeight(0, -62), -62);
+        [-3.4, 3.4].forEach((ax) => {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(1.05, 5.2, 1.15), stoneTexMat);
+          col.position.set(ax, 2.6, 0);
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.35, 1.35), stoneTexMat);
+          cap.position.set(ax, 5.25, 0);
+          arch.add(col, cap);
+          ROCK_OBSTACLES.push({ x: ax, z: -62, radius: 1.0 });
+        });
+        for (let a = 0; a < 9; a++) {
+          const theta = (a / 8) * Math.PI;
+          const vx = Math.cos(theta) * 3.4;
+          const vy = 5.2 + Math.sin(theta) * 2.55;
+          const stone = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.88, 1.12), stoneTexMat);
+          stone.position.set(vx, vy, 0);
+          stone.rotation.z = theta - Math.PI / 2;
+          arch.add(stone);
+        }
+        arch.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        mapGroup.add(arch);
+      }
 
-      // 6. รูปปั้นผู้พิทักษ์โบราณแบบเสี้ยวเสาศิลาหักพังที่ท้ายวิหาร (Giant Guardian Statue at back)
-      const statueGroup = new THREE.Group();
-      statueGroup.position.set(0, 0.02, 7.8); // ตั้งตระหง่านอยู่ปากทางเข้าสะพานไม้
-      statueGroup.rotation.y = Math.PI; // หันหน้ามองเข้ามาในโถงวิหาร
-      
-      // แท่นรองรูปปั้นกลมหกเหลี่ยม
-      const sBase = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.0, 0.55, 6), stoneMat);
-      sBase.position.y = 0.275;
-      sBase.castShadow = true;
-      statueGroup.add(sBase);
-      
-      // ลำตัวรูปปั้นหินถอดแบบอารยธรรมโบราณ
-      const sBody = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.6, 0.68), stoneMat);
-      sBody.position.y = 1.35;
-      sBody.castShadow = true;
-      statueGroup.add(sBody);
-      
-      // ไหล่และโล่หินโบราณครึ่งซีกหักพัง
-      const sShield = new THREE.Mesh(new THREE.BoxGeometry(0.3, 1.2, 0.6), stoneMat);
-      sShield.position.set(-0.65, 1.3, -0.1);
-      sShield.rotation.z = 0.15;
-      statueGroup.add(sShield);
-      
-      // หัวรูปปั้นทรงเหลี่ยมหินแบบลึกลับ
-      const sHead = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), stoneMat);
-      sHead.position.y = 2.4;
-      sHead.castShadow = true;
-      statueGroup.add(sHead);
-      
-      temple.add(statueGroup);
-      ROCK_OBSTACLES.push({ x: tx, z: tz + 7.8, radius: 1.3 });
+      // POI 2: Rectangular Ruined Stone Temple Courtyard + Persian Rug + Cellar Trapdoor
+      {
+        const tx = MAP_CONFIG_RUINS.pois[1].x;
+        const tz = MAP_CONFIG_RUINS.pois[1].z;
+        const ty = getRuinsTerrainHeight(tx, tz);
+        const temple = new THREE.Group();
+        temple.position.set(tx, ty + 0.05, tz);
 
-      // 7. พืชพันธุ์ธรรมชาติหญ้าแฝกและใบไม้แดงเริ่มยึดวิหารร้าง (Vegetation & Nature reclaim)
-      createGrassTuft(tx - 3.2, tz + 4.2, 1.25, 0x6c8c42); // หญ้าเขียวชุ่มชื้นตามความชื้นคริสตัล
-      createGrassTuft(tx + 4.8, tz - 4.8, 1.1, 0xb91c1c);  // หญ้าแดงลู่ขนานไปกับพรม
-      createGrassTuft(tx - 4.5, tz - 5.5, 0.9, 0xb91c1c);
+        const wallSegments = [
+          [-8.2, 2.4, -14.0, 1.0, 4.8, 5.2],
+          [-8.2, 1.6, -7.2,  1.0, 3.2, 7.6],
+          [-8.2, 1.2, 1.5,   1.0, 2.4, 8.6],
+          [-8.2, 2.2, 11.5,  1.0, 4.4, 7.0],
+          [8.2, 2.1, -13.5,  1.0, 4.2, 6.2],
+          [8.2, 1.1, -4.5,   1.0, 2.2, 9.2],
+          [8.2, 1.5, 4.5,    1.0, 3.0, 8.0],
+          [8.2, 2.3, 12.2,   1.0, 4.6, 5.6],
+          [-5.8, 2.1, -16.5, 5.2, 4.2, 1.0],
+          [5.8, 1.8, -16.5,  5.2, 3.6, 1.0],
+          [-5.8, 2.0, 15.8,  5.2, 4.0, 1.0],
+          [5.8, 2.2, 15.8,   5.2, 4.4, 1.0]
+        ];
+        wallSegments.forEach(([wx, wy, wz, sx, sy, sz]) => {
+          const w = new THREE.Mesh(new THREE.BoxGeometry(sx, sy, sz), stoneTexMat);
+          w.position.set(wx, wy, wz);
+          temple.add(w);
+        });
 
-      mapGroup.add(temple);
+        // Stone rubble piles near broken walls
+        createPebbleCluster(tx - 6.8, tz - 5.0, 6, 0x6c7c8e, 0.38, ty + 0.06);
+        createPebbleCluster(tx + 6.8, tz + 6.0, 6, 0x6c7c8e, 0.38, ty + 0.06);
 
-      // 6B.6 POI 3: Long Covered Wooden Bridge (Z = 15 to 65)
-      const bridgeGroup = new THREE.Group();
-      bridgeGroup.position.set(0, 1.4, 40);
+        [[-5.8, -12.5, 0.2], [5.8, -12.5, -0.15], [-5.8, 11.5, -0.3], [5.8, 11.5, 0.25]].forEach(([cx, cz, ry]) => {
+          const crate = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.0, 1.2), plankMat);
+          crate.position.set(cx, 0.5, cz);
+          crate.rotation.y = ry;
+          temple.add(crate);
+          ROCK_OBSTACLES.push({ x: tx + cx, z: tz + cz, radius: 1.0 });
+        });
 
-      const woodMat = new THREE.MeshLambertMaterial({ color: 0x451a03, flatShading: true });
+        // Ornate Patterned Persian Rug with ROLLED-UP EDGE
+        const rugGroup = new THREE.Group();
+        rugGroup.position.set(-1.3, 0.04, -2.5);
+        rugGroup.rotation.y = 0.24;
+        const rugMat = new THREE.MeshStandardMaterial({ map: getPersianRugTexture(), roughness: 0.92 });
+        const rugFlat = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.04, 7.6), rugMat);
+        rugGroup.add(rugFlat);
+        const rugRoll = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 7.6, 12), rugMat);
+        rugRoll.rotation.x = Math.PI / 2;
+        rugRoll.position.set(2.25, 0.30, 0);
+        rugGroup.add(rugRoll);
+        temple.add(rugGroup);
 
-      // Pillars, Rails and slatted rafters roof - ปรับปรุงให้โครงเสาสะพานไม้มีความสูงตระหง่านอลังการ
-      const intervals = [-22, -14, -6, 2, 10, 18, 22];
-      intervals.forEach((bz) => {
-        // Left pillar (สูงขึ้นมากจากเดิมเป็น 4.2m)
-        const pL = new THREE.Mesh(new THREE.BoxGeometry(0.24, 4.2, 0.24), woodMat);
-        pL.position.set(-3.1, 2.1, bz);
-        pL.castShadow = true;
-        // Right pillar
-        const pR = pL.clone();
-        pR.position.x = 3.1;
-        bridgeGroup.add(pL, pR);
+        // Wooden Cellar Trapdoor with Stone Curb, Iron Strap Hinges & Padlock
+        const trap = new THREE.Group();
+        trap.position.set(3.2, 0.04, 2.2);
+        const curb = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.18, 3.2), stoneTexMat);
+        curb.position.y = 0.08;
+        const doorWood = new THREE.Mesh(new THREE.BoxGeometry(2.75, 0.16, 2.75), plankMat);
+        doorWood.position.y = 0.16;
+        trap.add(curb, doorWood);
 
-        // Add colliders for the bridge railings/pillars on sides
-        ROCK_OBSTACLES.push({ x: -3.1, z: 40 + bz, radius: 0.65 });
-        ROCK_OBSTACLES.push({ x: 3.1, z: 40 + bz, radius: 0.65 });
-      });
+        const ironMat = new THREE.MeshStandardMaterial({ color: 0x333c48, roughness: 0.45, metalness: 0.7 });
+        [-0.78, 0.78].forEach((hz) => {
+          const hinge = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.06, 0.20), ironMat);
+          hinge.position.set(-0.92, 0.25, hz);
+          trap.add(hinge);
+        });
+        const hasp = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.06, 0.16), ironMat);
+        hasp.position.set(1.05, 0.25, 0);
+        const padlockBody = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.30), ironMat);
+        padlockBody.position.set(0.88, 0.30, 0.06);
+        const shackle = new THREE.Mesh(new THREE.TorusGeometry(0.10, 0.03, 5, 10, Math.PI), ironMat);
+        shackle.rotation.x = Math.PI / 2;
+        shackle.position.set(0.88, 0.30, -0.10);
+        trap.add(hasp, padlockBody, shackle);
+        temple.add(trap);
 
-      // สร้างแผงบอร์ดไม้หลังคาแบบทึบแนวยาวตลอดทั้งตัวสะพาน (Solid/Opaque continuous gabled roof)
-      // หลังคาซีกซ้ายทึบ
-      const solidRoofL = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.15, 48.0), woodMat);
-      solidRoofL.position.set(-1.6, 4.35, 0);
-      solidRoofL.rotation.z = 0.42;
-      solidRoofL.castShadow = true;
-      bridgeGroup.add(solidRoofL);
+        const hallLight = new THREE.PointLight(0x93c5fd, 1.3, 24);
+        hallLight.position.set(0, 6.0, 0);
+        temple.add(hallLight);
 
-      // หลังคาซีกขวาทึบ
-      const solidRoofR = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.15, 48.0), woodMat);
-      solidRoofR.position.set(1.6, 4.35, 0);
-      solidRoofR.rotation.z = -0.42;
-      solidRoofR.castShadow = true;
-      bridgeGroup.add(solidRoofR);
+        temple.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        mapGroup.add(temple);
+      }
 
-      // Railings
-      const railL = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 45.0), woodMat);
-      railL.position.set(-3.1, 1.0, 0);
-      const railR = railL.clone();
-      railR.position.x = 3.1;
-      bridgeGroup.add(railL, railR);
+      // POI 3: Long Timber Covered Bridge — RAISED HIGH (7.2m posts / 7.8m roof) so TPS camera is completely unobstructed!
+      {
+        const bridge = new THREE.Group();
+        bridge.position.set(0, 1.45, 39.5);
+        const timberMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#5c4636', '#2e2219'), roughness: 0.92 });
+        const roofWoodMat = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#6b5342', '#35271d'), roughness: 0.94 });
 
-      mapGroup.add(bridgeGroup);
+        // Textured wooden bridge deck planks
+        const deck = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.12, 52.0), timberMat);
+        deck.position.y = 0.02;
+        bridge.add(deck);
 
-      // 6B.7 Cool cyan misty glowing lanterns - ลบเสาออกตามคำขอของลูกค้าเพื่อทัศนียภาพที่มืดมิดและสมจริง
-      // ลบเสาไฟทางเดินทั้งหมดออกเรียบร้อยแล้ว
+        for (let bz = -24; bz <= 24; bz += 6) {
+          [-3.3, 3.3].forEach((px) => {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.30, 7.2, 0.30), timberMat);
+            post.position.set(px, 3.6, bz);
+            bridge.add(post);
+            ROCK_OBSTACLES.push({ x: px, z: 39.5 + bz, radius: 0.55 });
+          });
+          const beam = new THREE.Mesh(new THREE.BoxGeometry(7.0, 0.26, 0.26), timberMat);
+          beam.position.set(0, 7.05, bz);
+          bridge.add(beam);
+        }
+
+        [-3.3, 3.3].forEach((rx) => {
+          const topRail = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.14, 50.0), timberMat);
+          topRail.position.set(rx, 1.15, 0);
+          const midRail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 50.0), timberMat);
+          midRail.position.set(rx, 0.62, 0);
+          bridge.add(topRail, midRail);
+          for (let pz = -23; pz <= 23; pz += 1.5) {
+            const picket = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.08), timberMat);
+            picket.position.set(rx, 0.55, pz);
+            bridge.add(picket);
+          }
+        });
+
+        for (let rz = -24.5; rz <= 24.5; rz += 1.45) {
+          const gapSeed = Math.floor((rz + 30) * 1.3);
+          if (gapSeed % 7 !== 0) {
+            const pL = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.14, 1.32), roofWoodMat);
+            pL.position.set(-1.75, 7.65, rz);
+            pL.rotation.z = 0.38;
+            bridge.add(pL);
+          }
+          if ((gapSeed + 3) % 8 !== 0) {
+            const pR = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.14, 1.32), roofWoodMat);
+            pR.position.set(1.75, 7.65, rz);
+            pR.rotation.z = -0.38;
+            bridge.add(pR);
+          }
+        }
+
+        bridge.traverse((m) => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
+        mapGroup.add(bridge);
+      }
+
+      // Low-lying blue-white cold mist sheets across the ruins
+      for (let mz = -76; mz <= 78; mz += 14) {
+        addMistPatch((seededRandom(mz) - 0.5) * 12, 0.72, mz, 24, 0.36, 0xc7dff5);
+      }
     }
 
     // ============================================================================
-    // 6C. MAP 4: CLIFF LIGHTHOUSE BUILDER (ด่านที่ 4 - ประภาคารริมหน้าผาสามระดับ)
+    // 11. CHAPTER 4: CLIFF LIGHTHOUSE
+    //     (Winding curved path, denser/taller varied trees, animated night ocean waves & cliff surf!)
     // ============================================================================
+    function createTwilightStreetlamp(x, z) {
+      const y = getLighthouseTerrainHeight(x, z);
+      const lamp = new THREE.Group();
+      lamp.position.set(x, y, z);
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x4b352a, roughness: 0.9 });
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.13, 3.4, 6), woodMat);
+      post.position.y = 1.7;
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.12), woodMat);
+      arm.position.set(0.38, 3.25, 0);
+      const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.42, 0.30), new THREE.MeshBasicMaterial({ color: 0xffe494 }));
+      lantern.position.set(0.75, 2.95, 0);
+      const pLight = new THREE.PointLight(0xffa947, 3.2, 18);
+      pLight.position.set(0.75, 2.9, 0);
+      lamp.add(post, arm, lantern, pLight);
+      lamp.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      mapGroup.add(lamp);
+      ROCK_OBSTACLES.push({ x, z, radius: 0.65 });
+    }
+
+    function createTwilightTree(x, y, z, isPine, scale = 1.0, heightMult = 1.0) {
+      const tree = new THREE.Group();
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3f2d28, roughness: 0.92, flatShading: true });
+      if (isPine) {
+        const tH = 3.2 * scale * heightMult;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18 * scale, 0.36 * scale, tH, 6), trunkMat);
+        trunk.position.y = tH / 2;
+        tree.add(trunk);
+        const pineMat = new THREE.MeshStandardMaterial({ color: 0x3b314d, roughness: 0.88, flatShading: true });
+        for (let t = 0; t < 4; t++) {
+          const cone = new THREE.Mesh(new THREE.ConeGeometry((2.05 - t * 0.42) * scale, (2.7 - t * 0.22) * scale * heightMult, 6), pineMat);
+          cone.position.y = tH * 0.85 + t * 1.55 * scale * heightMult;
+          cone.castShadow = true;
+          tree.add(cone);
+        }
+      } else {
+        const tH = 3.8 * scale * heightMult;
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24 * scale, 0.44 * scale, tH, 6), trunkMat);
+        trunk.position.y = tH / 2;
+        trunk.rotation.z = (seededRandom(x) - 0.5) * 0.22;
+        tree.add(trunk);
+        const leafMat = new THREE.MeshStandardMaterial({ color: 0x57426e, roughness: 0.85, flatShading: true });
+        [[0.2, tH + 0.8 * scale, 0, 1.8], [-1.15 * scale, tH + 0.2 * scale, 0.35 * scale, 1.25], [1.15 * scale, tH + 0.3 * scale, -0.35 * scale, 1.2]].forEach(([cx, cy, cz, r], i) => {
+          const clump = new THREE.Mesh(createSculptedRockGeo(x + i * 4, 1), leafMat);
+          clump.scale.setScalar(r * scale);
+          clump.position.set(cx, cy, cz);
+          clump.castShadow = true;
+          tree.add(clump);
+        });
+      }
+      tree.position.set(x, y - 0.15, z);
+      mapGroup.add(tree);
+      ROCK_OBSTACLES.push({ x, z, radius: 1.1 * scale });
+    }
+
+    // Animated night wave & surf ribbon crashing against the cliff islands
+    function addCliffSurfWave(x, z, rotY, width = 8.0, phase = 0) {
+      const mat = new THREE.MeshBasicMaterial({
+        color: 0xc4b5fd,
+        transparent: true,
+        opacity: 0.48,
+        side: THREE.DoubleSide,
+        depthWrite: false
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(width, 1.8, 8, 2), mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.rotation.z = rotY;
+      mesh.position.set(x, -1.92, z);
+      mapGroup.add(mesh);
+      animatedWaves.push({ mesh, baseX: x, baseZ: z, dirX: Math.cos(rotY), dirZ: Math.sin(rotY), phase, mat });
+    }
+
     function buildLighthouseMap() {
-      // 6C.1 Terrain Cliffs (High-Resolution Walkable Cliffs)
-      const segX = 44;
-      const segZ = 120;
+      const segX = 80, segZ = 200;
       const floorGeo = new THREE.PlaneGeometry(MAP_CONFIG_LIGHTHOUSE.width, MAP_CONFIG_LIGHTHOUSE.length, segX, segZ);
       floorGeo.rotateX(-Math.PI / 2);
 
       const pos = floorGeo.attributes.position;
       const colors = [];
-      const cSea = new THREE.Color(0x1e122b);       // ทะเลสีม่วงเข้ม (Deep Violet Sea)
-      const cCliff = new THREE.Color(0x423850);     // หินหน้าผาสีกรมท่าปนม่วง
-      const cPath = new THREE.Color(0x5a5068);      // แผ่นหินปูทางเดิน
-      const cGrass = new THREE.Color(0x352d40);     // หญ้าภูเขาเปียกชื้น
+      const cSea = new THREE.Color(0x281e3d);
+      const cCliff = new THREE.Color(0x4f3f66);
+      const cCliffTop = new THREE.Color(0x635275);
+      const cPath = new THREE.Color(0x7c6f8c);
 
       for (let i = 0; i < pos.count; i++) {
-        let vx = pos.getX(i);
-        const vz = pos.getZ(i);
-
-        // Taper ends
-        const absZ = Math.abs(vz);
-        const taperStart = 55.0;
-        const maxZ = 95.0;
-        if (absZ > taperStart) {
-          const factor = (absZ - taperStart) / (maxZ - taperStart);
-          const scale = Math.cos(factor * Math.PI / 2);
-          const centerX = 0.0;
-          vx = centerX + (vx - centerX) * scale;
-          pos.setX(i, vx);
-        }
-
+        const vx = pos.getX(i), vz = pos.getZ(i);
         const vy = getLighthouseTerrainHeight(vx, vz);
         pos.setY(i, vy);
 
-        const absX = Math.abs(vx);
-        let col = cSea;
-
-        // Color cliffs, path and grass - ทำทางเดินเป็นทางแยกที่ยอดผาแรก (Z < -42)
-        if (vy > 0.0) {
-          let onPath = false;
-          if (vz >= -95 && vz <= -45) {
-            const distL = Math.abs(vx - (-2.8));
-            const distR = Math.abs(vx + 2.8);
-            onPath = (distL <= 1.5 || distR <= 1.5);
-          } else {
-            onPath = (absX <= 2.2);
-          }
-
-          if (onPath) {
-            col = cPath; // Stone path
-          } else if (absX <= 6.5) {
-            col = cGrass;
-          } else {
-            col = cCliff;
-          }
+        const cx = getLighthouseCenterX(vz);
+        const relX = Math.abs(vx - cx);
+        let col = cSea.clone();
+        if (vy > 0.4) {
+          col = relX < 2.2 ? cPath.clone() : (vy > 1.1 ? cCliffTop.clone() : cCliff.clone());
+        } else if (vy > -1.8) {
+          col = cCliff.clone();
         }
+        col.offsetHSL(0, 0, (seededRandom(i * 1.7) - 0.5) * 0.04);
         colors.push(col.r, col.g, col.b);
       }
 
       floorGeo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-      const nonIndexedFloor = floorGeo.toNonIndexed();
-      nonIndexedFloor.computeVertexNormals();
-
-      const floorMat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
-      const floorMesh = new THREE.Mesh(nonIndexedFloor, floorMat);
+      const nonIdx = floorGeo.toNonIndexed();
+      nonIdx.computeVertexNormals();
+      const cliffTex = getGroundDetailTexture('lighthouse');
+      const floorMesh = new THREE.Mesh(nonIdx, new THREE.MeshStandardMaterial({
+        vertexColors: true,
+        map: cliffTex.map,
+        bumpMap: cliffTex.bump,
+        bumpScale: 0.22,
+        roughness: 0.88,
+        flatShading: true
+      }));
       floorMesh.receiveShadow = true;
       mapGroup.add(floorMesh);
 
-      // 6C.2 Deep Violet Endless Sea Plane
-      const seaGeo = new THREE.PlaneGeometry(3000, 3000, 10, 10);
+      // Animated Faceted Deep Twilight Violet Ocean
+      const seaGeo = new THREE.PlaneGeometry(2400, 2400, 64, 64);
       seaGeo.rotateX(-Math.PI / 2);
-      const seaMat = new THREE.MeshPhongMaterial({
-        color: 0x1e122b,
-        emissive: 0x07040d,
-        specular: 0x332244,
-        flatShading: true,
+      const sPos = seaGeo.attributes.position;
+      for (let i = 0; i < sPos.count; i++) {
+        const wx = sPos.getX(i), wz = sPos.getZ(i);
+        sPos.setY(i, Math.sin(wx * 0.05 + wz * 0.06) * 0.35);
+      }
+      const sNonIdx = seaGeo.toNonIndexed();
+      sNonIdx.computeVertexNormals();
+      waterMesh = new THREE.Mesh(sNonIdx, new THREE.MeshStandardMaterial({
+        color: 0x3b2d59,
+        emissive: 0x160e29,
+        roughness: 0.28,
+        metalness: 0.16,
         transparent: true,
-        opacity: 0.90
+        opacity: 0.90,
+        flatShading: true
+      }));
+      waterMesh.position.y = -2.05;
+      mapGroup.add(waterMesh);
+
+      // Continuous animated ocean waves & surf foam crashing against all 3 cliff islands!
+      for (let wz = -88; wz <= 82; wz += 12) {
+        const cx = getLighthouseCenterX(wz);
+        const onIsland = (wz <= -42) || (wz >= -18 && wz <= 15) || (wz >= 30);
+        const offset = onIsland ? 11.2 : 5.5;
+        addCliffSurfWave(cx - offset, wz, 0, 10.0, wz * 0.15);
+        addCliffSurfWave(cx + offset, wz, Math.PI, 10.0, wz * 0.15 + 1.8);
+      }
+
+      // Sea stacks & boulders in the violet water
+      [[-14, -64, 2.2], [13, -46, 2.4], [15, 6, 2.0], [-14, 24, 2.6], [16, 68, 2.5], [12, 86, 2.0]].forEach(([ox, sz, sc]) => {
+        const sx = getLighthouseCenterX(sz) + ox;
+        createRock(sx, sz, sc, sc * 1.1, sc, 0x453759, false, -1.8);
       });
-      const seaMesh = new THREE.Mesh(seaGeo, seaMat);
-      seaMesh.position.set(0, -2.5, 0);
-      mapGroup.add(seaMesh);
 
-      // Sea wave foam loop around the cliffs
-      const foamPoints = [];
-      const steps = 100;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const z = -93.0 + t * 186.0;
-        foamPoints.push(new THREE.Vector3(9.5, 0.12, z));
-      }
-      for (let angle = 0; angle <= Math.PI; angle += Math.PI / 10) {
-        const z = 93.0 + Math.sin(angle) * 2.5;
-        const x = -9.5 + 19.0 * (1.0 - angle / Math.PI);
-        foamPoints.push(new THREE.Vector3(x, 0.12, z));
-      }
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps;
-        const z = 93.0 - t * 186.0;
-        foamPoints.push(new THREE.Vector3(-9.5, 0.12, z));
-      }
-      for (let angle = 0; angle <= Math.PI; angle += Math.PI / 10) {
-        const z = -93.0 - Math.sin(angle) * 2.5;
-        const x = -9.5 + 19.0 * (angle / Math.PI);
-        foamPoints.push(new THREE.Vector3(x, 0.12, z));
-      }
-      const foamCurve = new THREE.CatmullRomCurve3(foamPoints, true);
-      const foamGeo = new THREE.TubeGeometry(foamCurve, 280, 0.65, 4, true);
-      foamGeo.scale(1, 0.12, 1);
-      const foamMat = new THREE.MeshBasicMaterial({ color: 0xaa94cc, transparent: true, opacity: 0.55 });
-      foamMesh = new THREE.Mesh(foamGeo, foamMat);
-      mapGroup.add(foamMesh);
-
-      // 6C.3 Dark Pine Trees & Low-Poly Bushes on Cliffs - เพิ่มจำนวนต้นไม้ให้หนาแน่นยิ่งขึ้นสองเท่าตัว
-      const pineColors = [0x272033, 0x1f1a29, 0x332a42];
-
-      function createLighthouseTreeAt(tx, ty, tz) {
-        const isClumpTree = Math.random() > 0.45; // สลับสุ่มปลูกระหว่างต้นสนและต้นไม้เป็นพุ่มสีม่วงยักษ์
-
-        if (isClumpTree) {
-          // สร้างต้นไม้พุ่มสีม่วงโค้งกิ่งเกลียวยักษ์ (Giant Ancient Clump Tree)
-          const tree = new THREE.Group();
-          const tMat = new THREE.MeshLambertMaterial({ color: 0x4a3225, flatShading: true }); // เปลือกไม้บิดโค้งสีน้ำตาล
-          
-          // ลำต้นหลักที่สูงใหญ่และกิ่งเกลียวสง่างาม
-          const segs = [
-            { h: 2.2, rB: 0.5, rT: 0.4, dx: 0, dy: 1.1, dz: 0, rZ: 0.1 },
-            { h: 1.8, rB: 0.4, rT: 0.3, dx: 0.15, dy: 2.8, dz: -0.1, rZ: -0.15 },
-            { h: 1.5, rB: 0.3, rT: 0.2, dx: -0.1, dy: 4.2, dz: 0.1, rZ: 0.2 }
-          ];
-          segs.forEach(s => {
-            const m = new THREE.Mesh(new THREE.CylinderGeometry(s.rT, s.rB, s.h, 5), tMat);
-            m.position.set(s.dx, s.dy, s.dz);
-            m.rotation.z = s.rZ;
-            m.castShadow = true;
-            tree.add(m);
-          });
-          
-          // รากไม้ยักษ์เกาะรากฐานมั่นคงแข็งแกร่ง
-          const rGeo = new THREE.CylinderGeometry(0.08, 0.32, 1.6, 5);
-          const r1 = new THREE.Mesh(rGeo, tMat); r1.position.set(0.4, 0.2, 0.4); r1.rotation.set(0.3, 0.4, 1.2); tree.add(r1);
-          const r2 = new THREE.Mesh(rGeo, tMat); r2.position.set(-0.4, 0.2, -0.4); r2.rotation.set(-0.2, -0.3, -1.2); tree.add(r2);
-
-          // พุ่มใบไม้สีม่วงยักษ์ 3 พุ่มกลมโตมโหฬาร
-          const fMat = new THREE.MeshLambertMaterial({ color: 0x4a3a5e, flatShading: true });
-          const clump1 = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0, 0), fMat); clump1.position.set(-0.3, 4.9, 0.2); clump1.castShadow = true;
-          const clump2 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.6, 0), fMat); clump2.position.set(1.5, 4.3, -0.3); clump2.castShadow = true;
-          const clump3 = new THREE.Mesh(new THREE.DodecahedronGeometry(1.4, 0), fMat); clump3.position.set(-1.7, 3.7, -0.2); clump3.castShadow = true;
-          tree.add(clump1, clump2, clump3);
-
-          tree.position.set(tx, ty - 0.1, tz);
-          mapGroup.add(tree);
-          ROCK_OBSTACLES.push({ x: tx, z: tz, radius: 1.8 });
-        } else {
-          // ต้นสนป่าเขาดั้งเดิม - ปรับสเกลให้สูงใหญ่สง่างามขึ้น 1.5 เท่า
-          const tree = new THREE.Group();
-          const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.42, 3.9, 5), new THREE.MeshLambertMaterial({ color: 0x3a2e2b }));
-          trunk.position.y = 1.95;
-          tree.add(trunk);
-
-          const foliage = new THREE.Mesh(new THREE.ConeGeometry(1.8, 4.8, 5), new THREE.MeshLambertMaterial({ color: pineColors[Math.floor(Math.random() * 3)], flatShading: true }));
-          foliage.position.y = 4.2;
-          foliage.castShadow = true;
-          tree.add(foliage);
-
-          tree.position.set(tx, ty - 0.1, tz);
-          mapGroup.add(tree);
-          ROCK_OBSTACLES.push({ x: tx, z: tz, radius: 1.6 });
-        }
-      }
-
-      for (let z = -84; z <= 84; z += 13) { // ปรับก้าวเป็น 13 เพื่อให้ต้นไม้ขนาบคู่ซ้ายขวาอย่างสมมาตร มีความหนาแน่นกำลังดีและจัดระเบียบสมดุลที่สุด
-        if (z < -42 || (z > -18 && z < 15) || z > 30) {
-          
-          if (z < -50) {
-            // จุดเริ่มต้น: กระจายต้นไม้ยักษ์ออกฝั่งซ้ายและขวาอย่างสมมาตรเพื่อให้ทางเดินหลักเปิดกว้างและโอ่อ่า
-            // ฝั่งซ้าย
-            const lx = -6.5 - Math.random() * 2.0;
-            const lyL = getLighthouseTerrainHeight(lx, z);
-            if (lyL > 0.5) {
-              createLighthouseTreeAt(lx, lyL, z);
-            }
-            // ฝั่งขวา
-            const rx = 6.5 + Math.random() * 2.0;
-            const lyR = getLighthouseTerrainHeight(rx, z);
-            if (lyR > 0.5) {
-              createLighthouseTreeAt(rx, lyR, z);
-            }
-          } else {
-            // ส่วนหน้าผาถัดไป: ปลูกต้นไม้ขนาบซ้ายและขวาพร้อมกันอย่างสมดุล (Symmetrical Balance) เพื่อไม่ให้ฝั่งใดฝั่งหนึ่งหนาแน่นจนเกินไป
-            // ฝั่งซ้าย
-            const lx = -5.5 - Math.random() * 1.5;
-            const lyL = getLighthouseTerrainHeight(lx, z);
-            if (lyL > 0.5) {
-              createLighthouseTreeAt(lx, lyL, z);
-            }
-            // ฝั่งขวา
-            const rx = 5.5 + Math.random() * 1.5;
-            const lyR = getLighthouseTerrainHeight(rx, z);
-            if (lyR > 0.5) {
-              createLighthouseTreeAt(rx, lyR, z);
-            }
+      // Winding cobblestone paving slabs + cliffside decor (fences, bushes, pebbles, gnarled roots)
+      const slabMat = new THREE.MeshStandardMaterial({ color: 0x897e99, roughness: 0.88, flatShading: true });
+      for (let sz = -88; sz <= 74; sz += 2.8) {
+        const cx = getLighthouseCenterX(sz);
+        if (sz < -43 || (sz > -17 && sz < 14) || sz > 31) {
+          const sy = getLighthouseTerrainHeight(cx, sz);
+          if (sy > 0.5) {
+            const slab = new THREE.Mesh(new THREE.BoxGeometry(1.85 + seededRandom(sz) * 0.5, 0.12, 1.35), slabMat);
+            slab.position.set(cx + Math.sin(sz * 0.25) * 0.65, sy + 0.05, sz);
+            slab.rotation.y = (seededRandom(sz + 3) - 0.5) * 0.25;
+            slab.receiveShadow = true;
+            mapGroup.add(slab);
           }
         }
       }
 
-      // 6C.3B 3D Stone Pathway Slabs - สร้างแผ่นกระเบื้องหินปูทางเดินคดเคี้ยวให้ดูมีความสมจริง
-      for (let sz = -90; sz <= 80; sz += 4.5) {
-        if (sz < -42 || (sz > -18 && sz < 15) || sz > 30) {
-          const sHeight = getLighthouseTerrainHeight(0, sz);
-          if (sHeight > 0) {
-            const slabGeo = new THREE.BoxGeometry(1.6, 0.08, 1.2);
-            const slabMat = new THREE.MeshLambertMaterial({ color: 0x7a6f87, flatShading: true }); // แผ่นหินสีเทาสะพาน
-            
-            if (sz < -42) {
-              // ทำทางเดินเป็นทางแยกซ้ายและขวาตรงจุดเริ่มต้นของด่านที่ 4 ให้สมบูรณ์แบบ!
-              // แผ่นหินฝั่งซ้าย
-              const slabL = new THREE.Mesh(slabGeo, slabMat);
-              const offsetL = -2.8 + Math.sin(sz * 1.5) * 0.25;
-              slabL.position.set(offsetL, sHeight + 0.04, sz);
-              slabL.rotation.y = Math.sin(sz) * 0.15;
-              slabL.rotation.x = Math.cos(sz) * 0.03;
-              slabL.castShadow = true;
-              slabL.receiveShadow = true;
-              mapGroup.add(slabL);
+      // Denser, TALLER, varied-height Pine & Purple Deciduous Trees across all 3 islands!
+      for (let tz = -86; tz <= 64; tz += 8.5) {
+        const onIsland = (tz <= -45) || (tz >= -14 && tz <= 12) || (tz >= 34 && tz <= 62);
+        if (!onIsland) continue;
+        const cx = getLighthouseCenterX(tz);
 
-              // แผ่นหินฝั่งขวา
-              const slabR = new THREE.Mesh(slabGeo, slabMat);
-              const offsetR = 2.8 + Math.sin(sz * 1.5) * 0.25;
-              slabR.position.set(offsetR, sHeight + 0.04, sz);
-              slabR.rotation.y = Math.sin(sz) * 0.15;
-              slabR.rotation.x = Math.cos(sz) * 0.03;
-              slabR.castShadow = true;
-              slabR.receiveShadow = true;
-              mapGroup.add(slabR);
-            } else {
-              // ทางเดินเดี่ยวปกติในโซนถัดไป
-              const slab = new THREE.Mesh(slabGeo, slabMat);
-              const offset = Math.sin(sz * 1.5) * 0.25;
-              slab.position.set(offset, sHeight + 0.04, sz);
-              slab.rotation.y = Math.sin(sz) * 0.15;
-              slab.rotation.x = Math.cos(sz) * 0.03;
-              slab.castShadow = true;
-              slab.receiveShadow = true;
-              mapGroup.add(slab);
-            }
-          }
+        // Left side tree
+        const lx = cx - 4.8 - seededRandom(tz * 1.7) * 3.2;
+        const ly = getLighthouseTerrainHeight(lx, tz);
+        if (ly > 0.6 && !(tz > 38 && tz < 50 && Math.abs(lx - cx) < 5.5)) {
+          createTwilightTree(lx, ly, tz, seededRandom(tz * 2.3) > 0.42, 1.15 + seededRandom(tz * 3.1) * 0.65, 1.0 + seededRandom(tz * 4.1) * 0.55);
+        }
+
+        // Right side tree
+        const rx = cx + 4.8 + seededRandom(tz * 2.9) * 3.2;
+        const ry = getLighthouseTerrainHeight(rx, tz);
+        if (ry > 0.6 && !(tz > 38 && tz < 50 && Math.abs(rx - cx) < 5.5)) {
+          createTwilightTree(rx, ry, tz, seededRandom(tz * 3.7) > 0.45, 1.15 + seededRandom(tz * 4.7) * 0.70, 1.0 + seededRandom(tz * 5.3) * 0.55);
+        }
+
+        // Cliffside pebbles, purple bushes & rustic wooden fences
+        createPebbleCluster(cx - 3.6, tz + 1.5, 4, 0x6b5d82, 0.28);
+        createPebbleCluster(cx + 3.6, tz - 1.5, 4, 0x6b5d82, 0.28);
+        createShrubBush(cx - 5.2, tz - 2.0, 0.85 + seededRandom(tz) * 0.45, 0x4b3863);
+        createShrubBush(cx + 5.2, tz + 2.0, 0.85 + seededRandom(tz + 1) * 0.45, 0x4b3863);
+        if (seededRandom(tz * 6.1) > 0.55) {
+          createRusticFence(cx + (seededRandom(tz) > 0.5 ? 6.2 : -6.2), tz, Math.PI / 2, 3, 0x4a342c);
         }
       }
 
-      // 6C.3C Scatter several small low-poly ground shrub clumps of the same dark purple color as the tree leaves
-      for (let i = 0; i < 22; i++) {
-        const bz = -85 + Math.random() * 170;
-        // Check if Z is on a playable cliff mound
-        if (bz < -42 || (bz > -18 && bz < 15) || bz > 30) {
-          const bx = (Math.random() > 0.5 ? 4.5 : -4.5) + Math.sin(bz) * 1.0;
-          const by = getLighthouseTerrainHeight(bx, bz);
-          if (by > 0.5) {
-            const bushGroup = new THREE.Group();
-            const fMat = new THREE.MeshLambertMaterial({ color: 0x4a3a5e, flatShading: true }); // exact same purple
-            
-            const p1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.38, 0), fMat); p1.position.set(0, 0.15, 0); p1.castShadow = true;
-            const p2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), fMat); p2.position.set(0.22, 0.1, 0.15); p2.castShadow = true;
-            const p3 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.24, 0), fMat); p3.position.set(-0.2, 0.08, -0.18); p3.castShadow = true;
-            
-            bushGroup.add(p1, p2, p3);
-            bushGroup.position.set(bx, by - 0.05, bz);
-            mapGroup.add(bushGroup);
-          }
-        }
+      // Stone Arch Bridge (Z: -42 to -18) following the winding curve!
+      const bridgeStoneMat = new THREE.MeshStandardMaterial({ map: getStoneBrickTexture('#7c738c', '#453e52'), roughness: 0.9 });
+      for (let bz = -42; bz <= -18; bz += 2.2) {
+        const cx = getLighthouseCenterX(bz);
+        const h = getLighthouseTerrainHeight(cx, bz);
+        [-3.2, 3.2].forEach((bx) => {
+          const wall = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.92, 2.45), bridgeStoneMat);
+          wall.position.set(cx + bx, h + 0.42, bz);
+          wall.castShadow = true;
+          mapGroup.add(wall);
+        });
       }
+      const archRing = new THREE.Mesh(new THREE.TorusGeometry(11.8, 0.7, 6, 18, Math.PI), bridgeStoneMat);
+      archRing.rotation.y = Math.PI / 2;
+      archRing.scale.set(1.0, 0.42, 4.4);
+      archRing.position.set(getLighthouseCenterX(-30), -2.5, -30);
+      mapGroup.add(archRing);
 
-      // 6C.4 POI 1: Stone Arch Bridge Railings (Z: -42 to -18) - สร้างกำแพงหินขอบสะพานให้โค้งลู่ตามแนวสะพานเพื่อไม่ให้มีช่องว่าง
-      for (let bz = -42; bz <= -18; bz += 3) {
-        const h = getLighthouseTerrainHeight(3.2, bz);
-        
-        // กำแพงฝั่งซ้าย
-        const wallL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.8, 3.2), new THREE.MeshLambertMaterial({ color: 0x3a3047, flatShading: true }));
-        wallL.position.set(-3.2, h + 0.4, bz);
-        wallL.castShadow = true;
-        wallL.receiveShadow = true;
-        mapGroup.add(wallL);
-
-        // กำแพงฝั่งขวา
-        const wallR = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.8, 3.2), new THREE.MeshLambertMaterial({ color: 0x3a3047, flatShading: true }));
-        wallR.position.set(3.2, h + 0.4, bz);
-        wallR.castShadow = true;
-        wallR.receiveShadow = true;
-        mapGroup.add(wallR);
-      }
-
-      ROCK_OBSTACLES.push({ x: -3.2, z: -30, radius: 0.8 });
-      ROCK_OBSTACLES.push({ x: 3.2, z: -30, radius: 0.8 });
-
-      // Wooden Plank Bridge (Z: 15 to 30) Handrails - ปรับปรุงราวไม้ให้ต่อเนื่อง ดูสวยงามและไม่ลอย
-      const woodMat = new THREE.MeshLambertMaterial({ color: 0x452213, flatShading: true });
-      const bzPoints = [15, 19, 23, 27, 30]; // ระบุพิกัด Z อย่างแม่นยำไม่ให้เกิดช่องว่างปลายสะพาน
-      for (let i = 0; i < bzPoints.length; i++) {
-        const bz = bzPoints[i];
+      // Sloped Wooden Plank & Trestle Bridge (Z: 15 to 30) following the winding curve!
+      const bridgeWood = new THREE.MeshStandardMaterial({ map: getWoodPlankTexture('#664632', '#382418'), roughness: 0.92 });
+      for (let bz = 15; bz <= 30; bz += 1.25) {
+        const cx = getLighthouseCenterX(bz);
         const t = (bz - 15) / 15;
-        const h = 2.4 + t * 2.4;
+        const h = 2.45 + t * 2.5;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.16, 1.05), bridgeWood);
+        step.position.set(cx, h + 0.06, bz);
+        step.castShadow = true;
+        step.receiveShadow = true;
+        mapGroup.add(step);
+      }
+      for (let bz = 15; bz <= 30; bz += 3.75) {
+        const cx = getLighthouseCenterX(bz);
+        const h = 2.45 + ((bz - 15) / 15) * 2.5;
+        [-2.6, 2.6].forEach((px) => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.16, 1.25, 0.16), bridgeWood);
+          post.position.set(cx + px, h + 0.58, bz);
+          post.castShadow = true;
+          mapGroup.add(post);
+          ROCK_OBSTACLES.push({ x: cx + px, z: bz, radius: 0.45 });
+        });
+      }
 
-        // Left post
-        const postL = new THREE.Mesh(new THREE.BoxGeometry(0.15, 1.2, 0.15), woodMat);
-        postL.position.set(-2.8, h + 0.5, bz);
-        postL.castShadow = true;
-        // Right post
-        const postR = postL.clone();
-        postR.position.x = 2.8;
-        mapGroup.add(postL, postR);
+      // Warm Twilight Streetlamps along the winding cliffs
+      createTwilightStreetlamp(getLighthouseCenterX(-48) - 4.2, -48);
+      createTwilightStreetlamp(getLighthouseCenterX(32) - 4.0, 32);
 
-        // ราวแนวนอนเชื่อมต่อแบบต่อเนื่อง (Horizontal Rail Connection)
-        if (i < bzPoints.length - 1) {
-          const nextBz = bzPoints[i + 1];
-          const nextT = (nextBz - 15) / 15;
-          const nextH = 2.4 + nextT * 2.4;
-          const midH = (h + nextH) / 2;
-          const distZ = nextBz - bz;
-          const slope = (nextH - h) / distZ;
-          const len = Math.hypot(distZ, nextH - h);
+      // POI 2: Majestic Tapered Stone Lighthouse + Volumetric Golden Beam
+      {
+        const lx = MAP_CONFIG_LIGHTHOUSE.pois[1].x;
+        const lz = MAP_CONFIG_LIGHTHOUSE.pois[1].z;
+        const ly = getLighthouseTerrainHeight(lx, lz);
+        const lh = new THREE.Group();
+        lh.position.set(lx, ly, lz);
 
-          const railL = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, len), woodMat);
-          railL.position.set(-2.8, midH + 1.0, bz + distZ / 2);
-          railL.rotation.x = -Math.atan(slope);
-          const railR = railL.clone();
-          railR.position.x = 2.8;
-          mapGroup.add(railL, railR);
+        const towerMat = new THREE.MeshStandardMaterial({ map: getStoneBrickTexture('#a59cb0', '#6c6478'), roughness: 0.85 });
+        const trimMat = new THREE.MeshStandardMaterial({ color: 0x3b3348, roughness: 0.78, flatShading: true });
+        const doorWood = new THREE.MeshStandardMaterial({ color: 0x5c3c28, roughness: 0.9 });
+
+        const base = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 2.05, 1.4, 10), trimMat);
+        base.position.y = 0.7;
+        const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.68, 9.8, 10), towerMat);
+        tower.position.y = 6.2;
+        lh.add(base, tower);
+
+        const door = new THREE.Mesh(new THREE.BoxGeometry(0.92, 1.65, 0.22), doorWood);
+        door.position.set(0, 1.45, -1.72);
+        const doorArch = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.22, 10, 1, false, 0, Math.PI), doorWood);
+        doorArch.rotation.z = Math.PI / 2;
+        doorArch.rotation.y = Math.PI / 2;
+        doorArch.position.set(0, 2.28, -1.72);
+        lh.add(door, doorArch);
+
+        [4.2, 6.8, 9.2].forEach((wy) => {
+          const win = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.56, 0.14), new THREE.MeshBasicMaterial({ color: 0xffd97d }));
+          win.position.set(0, wy, -1.45 + (wy - 4.2) * 0.05);
+          lh.add(win);
+        });
+
+        const gallery = new THREE.Mesh(new THREE.CylinderGeometry(1.55, 1.22, 0.45, 10), trimMat);
+        gallery.position.y = 11.25;
+        lh.add(gallery);
+        for (let r = 0; r < 10; r++) {
+          const a = (r / 10) * Math.PI * 2;
+          const railPost = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.65, 5), trimMat);
+          railPost.position.set(Math.cos(a) * 1.45, 11.78, Math.sin(a) * 1.45);
+          lh.add(railPost);
         }
+        const topRail = new THREE.Mesh(new THREE.TorusGeometry(1.45, 0.045, 6, 12), trimMat);
+        topRail.rotation.x = Math.PI / 2;
+        topRail.position.y = 12.08;
+        lh.add(topRail);
 
-        ROCK_OBSTACLES.push({ x: -2.8, z: bz, radius: 0.65 });
-        ROCK_OBSTACLES.push({ x: 2.8, z: bz, radius: 0.65 });
+        const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 1.65, 8), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }));
+        glass.position.y = 12.25;
+        const roof = new THREE.Mesh(new THREE.ConeGeometry(1.18, 1.55, 8), trimMat);
+        roof.position.y = 13.85;
+        const finial = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.06, 0.95, 5), trimMat);
+        finial.position.y = 14.95;
+        lh.add(glass, roof, finial);
+
+        // Aim golden beam toward the curved chest position at Z = 75
+        lanternHead = new THREE.Group();
+        lanternHead.position.set(0, 12.25, 0);
+        const chestDx = MAP_CONFIG_LIGHTHOUSE.pois[2].x - lx;
+        const chestDz = MAP_CONFIG_LIGHTHOUSE.pois[2].z - lz;
+        lanternHead.rotation.y = Math.atan2(chestDx, chestDz);
+
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: 0xffeb99,
+          transparent: true,
+          opacity: 0.22,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(5.8, 0.25, 36.0, 14, 1, true), beamMat);
+        beam.rotateX(Math.PI / 2 + 0.34);
+        beam.position.set(0, -6.1, 17.5);
+        lanternHead.add(beam);
+
+        const lGlow = new THREE.PointLight(0xffe082, 3.0, 32);
+        lanternHead.add(lGlow);
+        lh.add(lanternHead);
+
+        lh.traverse((m) => { if (m.isMesh && m !== beam) { m.castShadow = true; m.receiveShadow = true; } });
+        mapGroup.add(lh);
+        ROCK_OBSTACLES.push({ x: lx, z: lz, radius: 2.3 });
       }
 
-      // 6C.5 POI 2: Majestic Cliff Lighthouse (Z: 42, X: -1.0) - ปรับปรุงโครงประภาคารสมจริงมากขึ้น
-      const lx = MAP_CONFIG_LIGHTHOUSE.pois[1].x;
-      const lz = MAP_CONFIG_LIGHTHOUSE.pois[1].z;
-      const ly = getLighthouseTerrainHeight(lx, lz);
-
-      const lighthouse = new THREE.Group();
-      lighthouse.position.set(lx, ly, lz);
-
-      const stoneMat = new THREE.MeshLambertMaterial({ color: 0x7a6f87, flatShading: true });
-      const whiteMat = new THREE.MeshLambertMaterial({ color: 0xf1f5f9, flatShading: true }); // ปูนสีขาวประภาคาร
-      const darkMat = new THREE.MeshLambertMaterial({ color: 0x1e293b, flatShading: true });  // ฐานระเบียงเหล็กดำ
-
-      // 1. ฐานรากหินหนาด้านล่าง
-      const basePlatform = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.6, 1.2, 8), stoneMat);
-      basePlatform.position.y = 0.6;
-      basePlatform.castShadow = true;
-      basePlatform.receiveShadow = true;
-      lighthouse.add(basePlatform);
-
-      // 2. ตัวหอคอยเรียวลาดสีขาว (Tapered White Tower)
-      const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.3, 9.5, 8), whiteMat);
-      tower.position.y = 5.95; // ซ้อนด้านบนฐาน
-      tower.castShadow = true;
-      tower.receiveShadow = true;
-      lighthouse.add(tower);
-
-      // ประดับหน้าต่างสีดำจิ๋วติดรอบตัวตึกโบราณ
-      for (let wIdx = 0; wIdx < 3; wIdx++) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.35, 0.1), darkMat);
-        win.position.set(0, 3.5 + wIdx * 2.2, 1.15 - wIdx * 0.1);
-        win.rotation.y = 0;
-        lighthouse.add(win);
+      // POI 3: Open Wooden Treasure Chest + Framed Silhouette Photo + Wax-Sealed Envelope + Key
+      {
+        const cx = MAP_CONFIG_LIGHTHOUSE.pois[2].x;
+        const cz = MAP_CONFIG_LIGHTHOUSE.pois[2].z;
+        const cy = getLighthouseTerrainHeight(cx, cz);
+        const chest = createTreasureChestSet();
+        chest.position.set(cx, cy, cz);
+        chest.rotation.y = Math.PI;
+        mapGroup.add(chest);
+        ROCK_OBSTACLES.push({ x: cx, z: cz, radius: 1.4 });
       }
 
-      // 3. ระเบียงชมวิวแผ่นกลมแกรนิตด้านบน
-      const balcony = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.25, 8), darkMat);
-      balcony.position.y = 10.825;
-      lighthouse.add(balcony);
-
-      // ราวกันตกหินรอบระเบียง
-      const railMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.15, 1.15, 0.45, 8, 1, true), new THREE.MeshLambertMaterial({ color: 0x475569, wireframe: true }));
-      railMesh.position.y = 11.15;
-      lighthouse.add(railMesh);
-
-      // 4. ห้องตะเกียงปล่อยแสง (Lantern Room) มีเสาและกระจกใส
-      const room = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 1.6, 6, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff8e7, transparent: true, opacity: 0.85 }));
-      room.position.y = 11.8;
-      lighthouse.add(room);
-
-      const dome = new THREE.Mesh(new THREE.ConeGeometry(0.85, 1.1, 6), new THREE.MeshLambertMaterial({ color: 0x1c1722, flatShading: true }));
-      dome.position.y = 13.15;
-      lighthouse.add(dome);
-
-      // ยอดเสาเหล็กแหลมรับอัสนีบาต (Lightning Rod)
-      const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 4), darkMat);
-      rod.position.y = 14.1;
-      lighthouse.add(rod);
-
-      // สร้างหัวโคมไฟหมุนรอบแกนตึกประภาคาร (Rotating Lantern Head)
-      lanternHead = new THREE.Group();
-      lanternHead.position.set(0, 11.8, 0);
-      lighthouse.add(lanternHead);
-
-      // ลำแสงประภาคารคู่อลังการ (Double-layered Cinematic Light Beam)
-      // เลเยอร์ 1: แสงเรืองแสงสีเหลืองอ่อนฟุ้งนอก (Soft Additive Outer Glow)
-      const outerBeamMat = new THREE.MeshBasicMaterial({
-        color: 0xfef08a,
-        transparent: true,
-        opacity: 0.22,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending
+      // Soft twilight purple mist around the cliff chasms
+      [-30, 22, -62, 58, -5, 42].forEach((mz) => {
+        addMistPatch(getLighthouseCenterX(mz), -1.1, mz, 26, 0.34, 0xb8a3d8);
       });
-      const outerBeam = new THREE.Mesh(new THREE.CylinderGeometry(6.5, 0.12, 55.0, 12, 1, true), outerBeamMat);
-      // เอียงลำแสงก้มลง 0.32 เรเดียน ชี้ไปที่กล่องสมบัติที่วางอยู่บนพื้นได้อย่างเป๊ะๆ
-      outerBeam.rotateX(Math.PI / 2 + 0.28);
-      outerBeam.position.set(0, -7.6, 26.4); // ยื่นลอยก้มลงไปด้านหน้าเฉียงหาพื้นกล่องสมบัติ
-      lanternHead.add(outerBeam);
-
-      // ไฟสปอตไลท์ส่องสว่างหมุนรอบ
-      const lLight = new THREE.PointLight(0xfef08a, 2.5, 25);
-      lLight.position.set(0, 0, 0);
-      lanternHead.add(lLight);
-
-      mapGroup.add(lighthouse);
-      ROCK_OBSTACLES.push({ x: lx, z: lz, radius: 2.2 });
-
-      // 6C.6 POI 3: Pirate Treasure Chest (Z: 75, X: -0.5) - หันหน้าอ้าบานฝามาหาตัวเรา (Z-) และแต่งลายสมบัติหรูหรา
-      const cx = MAP_CONFIG_LIGHTHOUSE.pois[2].x;
-      const cz = MAP_CONFIG_LIGHTHOUSE.pois[2].z;
-      const cy = getLighthouseTerrainHeight(cx, cz);
-
-      const chestGroup = new THREE.Group();
-      chestGroup.position.set(cx, cy, cz);
-      chestGroup.rotation.y = Math.PI; // หันหน้ากลับ 180 องศามารับหน้าทางเดินหาตัวผู้เล่นเด่นชัด!
-
-      // หีบสมบัติทรงเฉียงมนหรูหรา
-      const chestBase = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.8, 0.9), new THREE.MeshLambertMaterial({ color: 0x5a2e1c, flatShading: true }));
-      chestBase.position.y = 0.4;
-      chestBase.castShadow = true;
-      chestGroup.add(chestBase);
-
-      // ประดับคานเหล็กและลายทองรอบกล่องสมบัติ
-      const bandMat = new THREE.MeshLambertMaterial({ color: 0xfacc15, flatShading: true }); // ทองสลัว
-      for (let bIdx = 0; bIdx < 3; bIdx++) {
-        const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.82, 0.92), bandMat);
-        band.position.set(-0.6 + bIdx * 0.6, 0.4, 0);
-        chestGroup.add(band);
-      }
-
-      // ฝากล่องอ้าออกสมจริง 45 องศา
-      const chestLid = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.4, 0.94), new THREE.MeshLambertMaterial({ color: 0x4a2312, flatShading: true }));
-      chestLid.position.set(0, 0.9, -0.32);
-      chestLid.rotation.x = -Math.PI / 4;
-      chestLid.castShadow = true;
-      chestGroup.add(chestLid);
-
-      // ประดับเส้นลายทองบนฝาหีบเช่นกัน
-      for (let bIdx = 0; bIdx < 3; bIdx++) {
-        const lBand = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.42, 0.96), bandMat);
-        lBand.position.set(-0.6 + bIdx * 0.6, 0.9, -0.32);
-        lBand.rotation.x = -Math.PI / 4;
-        chestGroup.add(lBand);
-      }
-
-      // แม่กุญแจเหล็กทองหนาด้านหน้าหีบ
-      const goldenLock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.08), bandMat);
-      goldenLock.position.set(0, 0.52, 0.46);
-      chestGroup.add(goldenLock);
-
-      // อัญมณีหลากสีสันส่องประกายข้างใน (ก้อนทอง และเพชรพลอยเขียวแดงเรืองรอง)
-      const treasureColors = [0xfacc15, 0x10b981, 0xef4444, 0x3b82f6];
-      for (let gIdx = 0; gIdx < 8; gIdx++) {
-        const gemGeo = new THREE.DodecahedronGeometry(0.13 + Math.random() * 0.08, 0);
-        const gemMat = new THREE.MeshBasicMaterial({ color: treasureColors[gIdx % 4] });
-        const gem = new THREE.Mesh(gemGeo, gemMat);
-        gem.position.set(-0.5 + Math.random() * 1.0, 0.65, -0.2 + Math.random() * 0.4);
-        chestGroup.add(gem);
-      }
-
-      const goldLight = new THREE.PointLight(0xfacc15, 2.2, 8);
-      goldLight.position.set(0, 0.8, 0);
-      chestGroup.add(goldLight);
-
-      mapGroup.add(chestGroup);
-      ROCK_OBSTACLES.push({ x: cx, z: cz, radius: 1.3 });
-
-      // Path lanterns
-      const l1y = getLighthouseTerrainHeight(-2.2, -55);
-      const l1 = new THREE.Group();
-      l1.position.set(-2.2, l1y, -55);
-      const post1 = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.8, 4), new THREE.MeshLambertMaterial({ color: 0x3a3047 }));
-      post1.position.y = 0.9;
-      const bulb1 = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.24, 0.24), new THREE.MeshBasicMaterial({ color: 0xfef08a }));
-      bulb1.position.y = 1.8;
-      const pl1 = new THREE.PointLight(0xf97316, 2.0, 10);
-      pl1.position.y = 1.8;
-      l1.add(post1, bulb1, pl1);
-      mapGroup.add(l1);
-
-      const l2y = getLighthouseTerrainHeight(2.2, 20);
-      const l2 = new THREE.Group();
-      l2.position.set(2.2, l2y, 20);
-      const post2 = post1.clone();
-      const bulb2 = bulb1.clone();
-      const pl2 = pl1.clone();
-      l2.add(post2, bulb2, pl2);
-      mapGroup.add(l2);
     }
 
-    // ============================================================================
-    // 7. CHARACTER BUILDER (Player & NPC)
-    // ============================================================================
-    function createHawaiianTexture() {
-      const canvas = document.createElement('canvas');
-      canvas.width = 128;
-      canvas.height = 128;
-      const ctx = canvas.getContext('2d');
 
-      ctx.fillStyle = '#f43f5e';
-      ctx.fillRect(0, 0, 128, 128);
-
-      ctx.fillStyle = '#fef08a';
-      for (let i = 0; i < 8; i++) {
-        const cx = (i * 37 + 12) % 128;
-        const cy = (i * 59 + 25) % 128;
-        ctx.beginPath();
-        for (let j = 0; j < 5; j++) {
-          const angle = (j / 5) * Math.PI * 2;
-          const rx = cx + Math.cos(angle) * 7;
-          const ry = cy + Math.sin(angle) * 7;
-          if (j === 0) ctx.moveTo(rx, ry);
-          else ctx.lineTo(rx, ry);
-        }
-        ctx.closePath();
-        ctx.fill();
-      }
-
-      ctx.fillStyle = '#ffffff';
-      for (let i = 0; i < 6; i++) {
-        const cx = (i * 43 + 31) % 128;
-        const cy = (i * 67 + 19) % 128;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      const tex = new THREE.CanvasTexture(canvas);
-      tex.wrapS = THREE.RepeatWrapping;
-      tex.wrapT = THREE.RepeatWrapping;
-      return tex;
-    }
-
-    function createHumanCharacter({ shirtColor = 0xffffff, pantsColor = 0x3b6998, hasWatch = true, isHawaiian = false, isBoy = false }) {
-      const root = new THREE.Group();
-
-      const skinMat = new THREE.MeshLambertMaterial({ color: 0xe0a882, flatShading: true });
-      const hairMat = isBoy ? new THREE.MeshLambertMaterial({ color: 0x3e2723, flatShading: true }) : new THREE.MeshLambertMaterial({ color: 0x4e3524, flatShading: true });
-      
-      let shirtMat;
-      if (isHawaiian) {
-        shirtMat = new THREE.MeshLambertMaterial({ map: createHawaiianTexture(), flatShading: true });
-      } else if (isBoy) {
-        shirtMat = new THREE.MeshLambertMaterial({ color: 0x5c728e, flatShading: true }); // slate-blue sweater
-      } else {
-        shirtMat = new THREE.MeshLambertMaterial({ color: shirtColor, flatShading: true });
-      }
-      const pantsMat = isBoy ? new THREE.MeshLambertMaterial({ color: 0x212121, flatShading: true }) : new THREE.MeshLambertMaterial({ color: pantsColor, flatShading: true });
-
-      // Head
-      const headGroup = new THREE.Group();
-      headGroup.position.y = isBoy ? 2.15 : 2.65;
-      const headMesh = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.56, 0.52), skinMat);
-      headGroup.add(headMesh);
-
-      // Messy boy hair
-      const hairMesh = new THREE.Mesh(new THREE.DodecahedronGeometry(isBoy ? 0.35 : 0.37, 0), hairMat);
-      hairMesh.position.set(0, 0.12, -0.03);
-      hairMesh.scale.set(1.05, 0.95, 1.1);
-      headGroup.add(hairMesh);
-      root.add(headGroup);
-
-      // Torso (Shorter for the boy)
-      const torsoH = isBoy ? 0.85 : 1.18;
-      const torsoGeo = new THREE.CylinderGeometry(isBoy ? 0.35 : 0.46, isBoy ? 0.28 : 0.38, torsoH, 6);
-      const torsoMesh = new THREE.Mesh(torsoGeo, shirtMat);
-      torsoMesh.position.y = isBoy ? 1.35 : 1.75;
-      torsoMesh.castShadow = true;
-      root.add(torsoMesh);
-
-      // Arms (Shorter for the boy)
-      const leftArm = new THREE.Group();
-      leftArm.position.set(isBoy ? -0.42 : -0.52, isBoy ? 1.72 : 2.22, 0);
-      const sleeveL = new THREE.Mesh(new THREE.CylinderGeometry(isBoy ? 0.13 : 0.16, isBoy ? 0.11 : 0.15, isBoy ? 0.3 : 0.42, 5), shirtMat);
-      sleeveL.position.y = isBoy ? -0.12 : -0.18;
-      leftArm.add(sleeveL);
-      const lowerArmL = new THREE.Mesh(new THREE.CylinderGeometry(isBoy ? 0.1 : 0.08, isBoy ? 0.08 : 0.11, isBoy ? 0.48 : 0.65, 5), skinMat);
-      lowerArmL.position.y = isBoy ? -0.45 : -0.65;
-      leftArm.add(lowerArmL);
-
-      if (hasWatch && !isBoy) {
-        const watch = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.09, 0.26), new THREE.MeshLambertMaterial({ color: 0xb0b8c4, flatShading: true }));
-        watch.position.y = -0.88;
-        leftArm.add(watch);
-      }
-      root.add(leftArm);
-
-      const rightArm = new THREE.Group();
-      rightArm.position.set(isBoy ? 0.42 : 0.52, isBoy ? 1.72 : 2.22, 0);
-      const sleeveR = sleeveL.clone();
-      const lowerArmR = lowerArmL.clone();
-      rightArm.add(sleeveR, lowerArmR);
-      root.add(rightArm);
-
-      // Legs (Shorter for the boy)
-      const leftLeg = new THREE.Group();
-      leftLeg.position.set(isBoy ? -0.16 : -0.2, isBoy ? 0.95 : 1.15, 0);
-      const legMeshL = new THREE.Mesh(new THREE.CylinderGeometry(isBoy ? 0.14 : 0.18, isBoy ? 0.11 : 0.14, isBoy ? 0.88 : 1.15, 6), pantsMat);
-      legMeshL.position.y = isBoy ? -0.42 : -0.55;
-      legMeshL.castShadow = true;
-      leftLeg.add(legMeshL);
-      root.add(leftLeg);
-
-      const rightLeg = new THREE.Group();
-      rightLeg.position.set(isBoy ? 0.16 : 0.2, isBoy ? 0.95 : 1.15, 0);
-      const legMeshR = legMeshL.clone();
-      rightLeg.add(legMeshR);
-      root.add(rightLeg);
-
-      if (isBoy) {
-        root.scale.setScalar(0.65); // ย่อขนาดโมเดลเด็กน้อยให้ตัวเล็กน่ารักเป็นพิเศษ
-      }
-
-      return { root, leftArm, rightArm, leftLeg, rightLeg };
-    }
   // ==========================================================================
   // PUBLIC API (added for the game integration)
   // ==========================================================================
-  const MAP_ORDER = ['beach', 'forest', 'ruins', 'lighthouse']; // Chapter 1..4 = Map1..Map4
+  const MAP_ORDER = ['beach', 'forest', 'ruins', 'lighthouse'];
   const CONFIGS = { beach: MAP_CONFIG_BEACH, forest: MAP_CONFIG_FOREST, ruins: MAP_CONFIG_RUINS, lighthouse: MAP_CONFIG_LIGHTHOUSE };
-  const SKY = { beach: 0x8ec5fc, forest: 0x150f1d, ruins: 0x111622, lighthouse: 0x1e122b };
-  const Z_MIN = -88, Z_MAX = 86;
-  let npc = null;
+  /* sky / fog / light presets: exactly the ones Map.html applies in loadMap() */
+  const LOOK = {
+    beach:      { sky: 0x8ec5fc, fog: 0.0018, hemi: 0xe8f6ff, ground: 0xf3d59b, hemiI: 0.78, sun: 0xfff8e7, sunI: 1.08 },
+    forest:     { sky: 0x181020, fog: 0.0040, hemi: 0x9c7b8e, ground: 0x3a2016, hemiI: 0.64, sun: 0xffd7b0, sunI: 0.78 },
+    ruins:      { sky: 0x131b2b, fog: 0.0042, hemi: 0x88aac9, ground: 0x1b2433, hemiI: 0.68, sun: 0xcbe2ff, sunI: 0.82 },
+    lighthouse: { sky: 0x1e132d, fog: 0.0036, hemi: 0xa892cc, ground: 0x251a36, hemiI: 0.70, sun: 0xded2ff, sunI: 0.82 }
+  };
+  const Z_MIN = -86, Z_MAX = 84;
 
   function heightAt(id, x, z) {
     return id === 'beach' ? getTerrainHeight(x, z)
@@ -2611,10 +2966,16 @@ function createIslandMaps() {
          : id === 'ruins' ? getRuinsTerrainHeight(x, z)
          : getLighthouseTerrainHeight(x, z);
   }
+  /* walkable strip, same rules as the walking code of Map.html */
   function boundsAt(id, z) {
-    if (id === 'beach') return { minX: getLeftShorelineX(z) + 0.8, maxX: getShorelineX(z) - 0.5 };
+    if (id === 'beach') return { minX: getLeftShorelineX(z) + 0.8, maxX: getShorelineX(z) - 0.6 };
     if (id === 'lighthouse') { const b = getLighthouseBounds(z); return { minX: b.minX, maxX: b.maxX }; }
-    return { minX: getForestLeftShoreX(z) + 0.8, maxX: getForestRightShoreX(z) - 0.5 };
+    if (id === 'ruins') {
+      if (z >= -21 && z <= 13) return { minX: -7.0, maxX: 7.0 };
+      if (z > 13 && z <= 66) return { minX: -2.6, maxX: 2.6 };
+      return { minX: -5.5, maxX: 5.5 };
+    }
+    return { minX: getForestLeftShoreX(z) + 0.8, maxX: getForestRightShoreX(z) - 0.8 };
   }
   function disposeGroup(g) {
     g.traverse((o) => {
@@ -2624,8 +2985,9 @@ function createIslandMaps() {
     });
   }
 
-  function init(sceneRef) {
+  function init(sceneRef, lightRig) {
     scene = sceneRef;
+    lights = lightRig || null;     // { hemi, sun }
     mapGroup = new THREE.Group();
     scene.add(mapGroup);
   }
@@ -2635,39 +2997,44 @@ function createIslandMaps() {
     activeMapId = id;
     MAP_CONFIG = CONFIGS[id];
     ROCK_OBSTACLES = [];
-    waterMesh = null; foamMesh = null; lanternHead = null; npc = null;
+    animatedMist = []; animatedSmoke = []; animatedWaves = [];
+    animatedSpirit = null; animatedBell = null; lanternHead = null;
+    waterMesh = null; foamMesh = null; foamInnerMesh = null; npc = null;
     while (mapGroup.children.length) {
       const c = mapGroup.children[0];
       mapGroup.remove(c);
       disposeGroup(c);
     }
-    scene.background.setHex(SKY[id]);
-    scene.fog.color.setHex(SKY[id]);
+    const L = LOOK[id];
+    scene.background.setHex(L.sky);
+    scene.fog.color.setHex(L.sky);
+    scene.fog.density = L.fog;
+    if (lights) {
+      lights.hemi.color.setHex(L.hemi); lights.hemi.groundColor.setHex(L.ground); lights.hemi.intensity = L.hemiI;
+      lights.sun.color.setHex(L.sun); lights.sun.intensity = L.sunI;
+    }
 
     if (id === 'beach') buildBeachMap();
     else if (id === 'forest') buildForestMap();
     else if (id === 'ruins') buildRuinsMap();
     else buildLighthouseMap();
 
-    // NPC models that belong to each map (same rules as the original Map4 loadMap)
+    // NPC models of each map (same placement as Map.html)
     const cfg = MAP_CONFIG;
     if (id === 'beach') {
-      npc = createHumanCharacter({ shirtColor: 0xeae6df, pantsColor: 0x334155, hasWatch: false, isHawaiian: true });
+      npc = createHumanCharacter({ isHawaiian: true, hasWatch: false });
       const p = cfg.pois[2];
       npc.root.position.set(p.x, getTerrainHeight(p.x, p.z), p.z);
-      npc.root.rotation.y = Math.PI;
     } else if (id === 'ruins') {
-      npc = createHumanCharacter({ shirtColor: 0x5c728e, pantsColor: 0x212121, hasWatch: false, isBoy: true });
+      npc = createHumanCharacter({ isBoy: true, hasWatch: false });
       const p = cfg.pois[2];
       npc.root.position.set(p.x, getRuinsTerrainHeight(p.x, p.z), p.z);
-      npc.root.rotation.y = Math.PI;
     } else if (id === 'lighthouse') {
-      npc = createHumanCharacter({ shirtColor: 0xeae6df, pantsColor: 0x334155, hasWatch: false, isHawaiian: true });
-      const p = cfg.pois[1];
-      npc.root.position.set(p.x + 2.0, getLighthouseTerrainHeight(p.x + 2.0, p.z), p.z);
-      npc.root.rotation.y = Math.PI;
+      npc = createHumanCharacter({ isHawaiian: true, hasWatch: false });
+      const sx = cfg.pois[1].x + 2.2, sz = cfg.pois[1].z - 3.0;
+      npc.root.position.set(sx, getLighthouseTerrainHeight(sx, sz), sz);
     }
-    if (npc) mapGroup.add(npc.root);
+    if (npc) { npc.root.rotation.y = Math.PI; mapGroup.add(npc.root); }
 
     return {
       id,
@@ -2676,21 +3043,60 @@ function createIslandMaps() {
       pois: cfg.pois,
       obstacles: ROCK_OBSTACLES,
       zMin: Z_MIN, zMax: Z_MAX,
+      npc: npc ? { x: npc.root.position.x, z: npc.root.position.z } : null,
       heightAt: (x, z) => heightAt(id, x, z),
       boundsAt: (z) => boundsAt(id, z)
     };
   }
 
-  function update(t) {
-    if (waterMesh) waterMesh.position.x = Math.sin(t * 1.8) * 0.55;
-    if (foamMesh) {
-      const k = 1.0 + Math.sin(t * 1.8) * 0.032;
-      foamMesh.scale.set(k, 0.12, k);
+  /* ambient animation, ported from animate() of Map.html */
+  function update(elapsed, camera) {
+    if (waterMesh) {
+      if (activeMapId === 'beach') {
+        waterMesh.position.x = Math.sin(elapsed * 2.2) * 1.45;
+        waterMesh.position.y = 0.04 + Math.sin(elapsed * 2.6) * 0.16;
+      } else {
+        waterMesh.position.x = Math.sin(elapsed * 1.6) * 0.55;
+        if (activeMapId === 'lighthouse') waterMesh.position.y = -2.05 + Math.sin(elapsed * 1.9) * 0.18;
+      }
     }
-    if (activeMapId === 'lighthouse' && lanternHead) lanternHead.rotation.y = 0.015 + Math.sin(t * 1.2) * 0.035;
-    if (npc && npc.leftArm) { // gentle idle sway so NPCs don't look frozen
-      npc.leftArm.rotation.x = Math.sin(t * 1.4) * 0.06;
-      npc.rightArm.rotation.x = -Math.sin(t * 1.4) * 0.06;
+    if (foamMesh) {
+      const fp = 1.0 + Math.sin(elapsed * 2.4) * 0.045;
+      foamMesh.position.x = Math.sin(elapsed * 2.4) * 1.35;
+      foamMesh.scale.set(fp, 0.12, 1.0);
+    }
+    if (foamInnerMesh) foamInnerMesh.position.x = Math.sin(elapsed * 2.4 + 0.9) * 1.65;
+    animatedWaves.forEach((w) => {
+      const cycle = (elapsed * 0.55 + w.phase) % 1.0;
+      const surge = Math.sin(cycle * Math.PI);
+      w.mesh.position.x = w.baseX + w.dirX * (cycle * 3.8 - 2.2);
+      w.mesh.position.z = w.baseZ + w.dirZ * (cycle * 3.8 - 2.2);
+      w.mesh.scale.set(1.0 + surge * 0.18, 1.0 + surge * 0.35, 1.0);
+      w.mat.opacity = surge * 0.56;
+    });
+    if (animatedSpirit) {
+      animatedSpirit.position.y = Math.max(0.25, getTerrainHeight(animatedSpirit.position.x, animatedSpirit.position.z)) + Math.sin(elapsed * 2.2) * 0.16;
+    }
+    if (animatedBell) animatedBell.rotation.z = Math.sin(elapsed * 1.7) * 0.12;
+    if (lanternHead) {
+      const baseYaw = Math.atan2(
+        MAP_CONFIG_LIGHTHOUSE.pois[2].x - MAP_CONFIG_LIGHTHOUSE.pois[1].x,
+        MAP_CONFIG_LIGHTHOUSE.pois[2].z - MAP_CONFIG_LIGHTHOUSE.pois[1].z
+      );
+      lanternHead.rotation.y = baseYaw + Math.sin(elapsed * 1.1) * 0.03;
+    }
+    animatedMist.forEach((m) => { m.mesh.position.x = m.baseX + Math.sin(elapsed * m.speed + m.phase) * 1.8; });
+    animatedSmoke.forEach((s) => {
+      const t = (elapsed * 0.22 + s.offset) % 1.0;
+      s.mesh.position.y = s.baseY + t * 5.2;
+      s.mesh.position.x = s.baseX + Math.sin(elapsed * 1.2 + s.offset * 6) * 0.55 + t * 0.8;
+      s.mesh.scale.setScalar(0.8 + t * 1.5);
+      if (camera) s.mesh.lookAt(camera.position);
+      s.mesh.material.opacity = Math.sin(t * Math.PI) * 0.34;
+    });
+    if (npc && npc.leftArm) {   // gentle idle sway so NPCs don't look frozen
+      npc.leftArm.rotation.x = Math.sin(elapsed * 1.4) * 0.06;
+      npc.rightArm.rotation.x = -Math.sin(elapsed * 1.4) * 0.06;
     }
   }
 

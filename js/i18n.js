@@ -127,9 +127,9 @@ const SPOT_EN={
  washed_letter:{label:"Glass bottle and letter",step:"Walk along the beach to the glass bottle with a rolled letter beside it"},
  beach_voice:{label:"Glowing figure by the rocks",step:"Continue to the rocks by the water, where a glowing blue figure stands"},
  stranger:{label:"The stranger at the end of the beach",step:"Walk to the very end of the beach to meet the stranger"},
- forest_path:{label:"The fork in the forest",step:"Head into the forest and stop at the fork"},
+ forest_path:{label:"The bell in the red tree",step:"Head into the forest to the red-leafed tree with a bronze bell hanging beside the path"},
  broken_doll:{label:"The doll beneath the withered tree",step:"Follow the path to the golden withered tree and approach the doll sitting against its roots"},
- locked_cabin:{label:"The locked wooden cabin",step:"Continue to the wooden cabin on the right of the path (the side facing the trail)"},
+ locked_cabin:{label:"The locked wooden cabin",step:"Continue to the front door of the wooden cabin beside the path"},
  mirror:{label:"The mirror in the abandoned house",step:"Walk to the end of the path, to the stone ruin and the large mirror"},
  voice_recording:{label:"The old radio",step:"On the wooden table before the stone archway sits an old radio"},
  door_beneath:{label:"The temple hall and rug",step:"Climb the stone steps into the ruins, where a large rug and a hidden door lie beneath the floor"},
@@ -282,7 +282,7 @@ window.I18N={
   return{title:s.title,text:s.text,choices:s.choices.map(c=>({label:c.label,memory:c.memory}))};
  },
  ending(e){
-  if(LANG==='en'&&END_EN[e.id]){const x=END_EN[e.id];return{name:e.name,sub:x.sub,desc:x.desc,quote:x.quote}}
+  if(LANG==='en'&&END_EN[e.id]){const x=END_EN[e.id];return{name:e.name,sub:'',desc:x.desc,quote:x.quote}}   /* English: only the main name, no translated sub-title */
   return{name:e.name,sub:e.thai,desc:e.desc,quote:e.quote};
  },
  spot(sp){

@@ -257,3 +257,7 @@ html.lang-en .sp{font-family:'Cormorant Garamond','Kanit',serif;font-weight:500;
 .select-error{text-align:center}
 @media(max-width:800px){.select-controls{align-self:center;width:min(396px,90vw)}}
 @media(max-width:800px){.select-wrap{padding-top:calc(max(14px,env(safe-area-inset-top)) + 62px)}}
+
+/* ---- v9: balanced line breaks (no orphan words) ---- */
+.npc-name,.result-copy blockquote,#result-quote,.story-quote,.story-title,.result-copy h2,.memory-toast p,.objective strong,.npc-choice{text-wrap:balance}
+.npc-text,.result-copy p,.story-paras p,.story-sub{text-wrap:pretty}
